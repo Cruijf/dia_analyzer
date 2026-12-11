@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>승무다이아 분석</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🚆%3C/text%3E%3C/svg%3E">
+<style>
+:root{--bg:#f4f6f9;--card:#fff;--ink:#1d2433;--mute:#667085;--line:#d9dee7;--pri:#2f5496;--pri2:#e8eef8;--red:#c00000;--redbg:#fbe3e3;--grn:#1e7b34;--grnbg:#e2f3e6;--yel:#fff6d6}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.5 "Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--pri);color:#fff;padding:10px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header h1{font-size:18px;margin:0}
+header .st{font-size:13px;opacity:.9;margin-left:auto}
+nav{display:flex;gap:4px;padding:10px 20px 0;background:var(--bg);position:sticky;top:0;z-index:5;border-bottom:1px solid var(--line)}
+nav button{border:1px solid var(--line);border-bottom:none;background:#e9edf3;padding:9px 18px;border-radius:8px 8px 0 0;font:inherit;font-weight:bold;color:var(--mute);cursor:pointer}
+nav button.on{background:var(--card);color:var(--pri)}
+nav button:disabled{opacity:.45;cursor:not-allowed}
+main{padding:16px 20px 40px}
+.tab{display:none}.tab.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+.card h2{font-size:16px;margin:0 0 10px}
+.hint{color:var(--mute);font-size:13px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.btn{border:1px solid var(--pri);background:var(--pri);color:#fff;border-radius:7px;padding:8px 16px;font:inherit;font-weight:bold;cursor:pointer}
+.btn.sub{background:#fff;color:var(--pri)}
+.btn.sm{padding:4px 10px;font-weight:normal}
+.btn.danger{border-color:var(--red);background:#fff;color:var(--red)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+select,input[type=text],input[type=number],input[type=search]{font:inherit;border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:#fff}
+input[type=number]{width:80px}
+.drop{border:2px dashed #9fb3d6;border-radius:10px;padding:26px;text-align:center;background:var(--pri2);cursor:pointer}
+.drop.hot{background:#d6e2f5}
+.drop b{font-size:16px;color:var(--pri)}
+pre.log{background:#f7f8fa;border:1px solid var(--line);border-radius:6px;padding:10px;white-space:pre-wrap;margin:10px 0 0;max-height:260px;overflow:auto;font:12.5px/1.5 Consolas,"Malgun Gothic",monospace}
+.tw{overflow:auto;max-height:68vh;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;background:#fff;font-size:13px}
+th,td{border-bottom:1px solid #eceff4;padding:5px 8px;text-align:center;white-space:nowrap}
+th{background:#eef2f8;position:sticky;top:0;z-index:1;cursor:default}
+th.s{cursor:pointer}th.s:hover{background:#dde6f3}
+td.l,th.l{text-align:left}
+tr.off td{color:#aab}
+tr.click{cursor:pointer}tr.click:hover td{background:#f5f8fd}
+tr.g1 td{background:var(--yel);font-weight:bold}
+tr.g2 td{background:#ffe699;font-weight:bold}
+tr.tot td{background:#e2efda;font-weight:bold}
+tr.peak td{background:#fff2cc}
+.over{color:var(--red);font-weight:bold;background:var(--redbg)}
+.fix{color:var(--grn);font-weight:bold;background:var(--grnbg)}
+.pill{display:inline-block;border-radius:10px;padding:0 8px;font-size:12px;background:#eef2f8;color:var(--mute)}
+.sub-tabs{display:flex;gap:6px;margin-bottom:10px}
+.sub-tabs button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:16px;padding:5px 14px;cursor:pointer}
+.sub-tabs button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.flist{display:flex;flex-direction:column;gap:6px}
+.fitem{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer;background:#fff}
+.fitem.on{border-color:var(--pri);background:var(--pri2)}
+.fitem .nm{font-weight:bold;min-width:120px}
+.fitem .ex{color:var(--mute);font-family:Consolas,monospace;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;flex:1}
+.grid2{display:grid;grid-template-columns:minmax(300px,1fr) minmax(360px,1.3fr);gap:14px}
+@media(max-width:900px){.grid2{grid-template-columns:1fr}}
+.cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 12px;margin:8px 0}
+.cats label{display:flex;align-items:center;gap:6px}
+.cats input[type=number]{width:58px;padding:2px 4px}
+.field{margin:8px 0}.field>span{display:block;font-weight:bold;margin-bottom:3px}
+.field input[type=text]{width:100%}
+.msg{margin-top:6px;font-size:13px}.msg.bad{color:var(--red)}.msg.ok{color:var(--grn)}
+#modal{position:fixed;inset:0;background:rgba(20,30,50,.45);display:none;align-items:center;justify-content:center;z-index:20}
+#modal.on{display:flex}
+#modal .box{background:#fff;border-radius:10px;max-width:880px;width:94%;max-height:86vh;overflow:auto;padding:16px}
+#loading{position:fixed;inset:0;background:rgba(244,246,249,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:30;gap:12px}
+#loading.off{display:none}
+.bar{width:320px;height:10px;background:#dfe5ee;border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;width:5%;background:var(--pri);transition:width .3s}
+.spin{width:34px;height:34px;border:4px solid #cbd6e8;border-top-color:var(--pri);border-radius:50%;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.simgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px 14px}
+.simgrid label{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px dotted var(--line);padding:3px 0}
+.simgrid label.chg{background:var(--yel)}
+.simgrid small{color:var(--mute)}
+</style>
+</head>
+<body>
+<header><h1>🚆 승무다이아 분석 (웹)</h1><span class="st" id="status">준비 중…</span></header>
+<nav>
+  <button data-t="load" class="on">① 데이터 불러오기</button>
+  <button data-t="calc">② 계산식 설정</button>
+  <button data-t="res" disabled>③ 분석 결과</button>
+  <button data-t="sim" disabled>④ 시뮬레이션</button>
+</nav>
+<main>
+<!-- ① 불러오기 -->
+<section class="tab on" id="t-load">
+  <div class="card">
+    <h2>1. 승무다이아 엑셀 불러오기</h2>
+    <div class="drop" id="dropX"><b>여기를 눌러 엑셀 파일(.xlsx)을 고르거나, 파일을 끌어다 놓으세요</b><div class="hint">크롤링 프로그램이 저장한 승무다이아 엑셀 (예: 승무다이아_20261007.xlsx)</div></div>
+    <input type="file" id="fX" accept=".xlsx,.xlsm" hidden>
+    <pre class="log" id="logX" hidden></pre>
+  </div>
+  <div class="card">
+    <h2>2. 승무다이아 PDF 불러오기 <span class="pill">선택</span></h2>
+    <div class="row" style="margin-bottom:8px">
+      <label><input type="radio" name="pm" value="auto" checked> 엑셀에 <b>운행요일 보강</b> (엑셀이 없으면 PDF만으로 분석)</label>
+      <label><input type="radio" name="pm" value="alone"> <b>PDF만으로</b> 분석 (엑셀 자료 대신)</label>
+      <label title="합계 시간이 1분이라도 다르면 요일을 넣지 않습니다"><input type="checkbox" id="strict" checked> 시간 합계까지 일치할 때만 요일 적용</label>
+    </div>
+    <div class="drop" id="dropP"><b>여기를 눌러 PDF 파일을 고르거나(여러 개 가능), 끌어다 놓으세요</b><div class="hint">파일 이름이 소속으로 시작해야 합니다 (예: 부곡승소 3.pdf)</div></div>
+    <input type="file" id="fP" accept=".pdf" multiple hidden>
+    <pre class="log" id="logP" hidden></pre>
+  </div>
+  <div class="card">
+    <h2>xcrew 연결 테스트 <span class="pill">시험용</span></h2>
+    <p class="hint">회사 PC에서 xcrew에 로그인한 상태로 눌러 보세요. 웹 페이지에서 xcrew 자료를 직접 가져올 수 있는지 확인합니다. (아이디·비밀번호는 보내지 않습니다)</p>
+    <button class="btn sub" id="xTest">xcrew 연결 테스트</button>
+    <pre class="log" id="logXc" hidden></pre>
+  </div>
+  <p class="hint">🔒 파일은 이 컴퓨터의 브라우저 안에서만 처리되며 어디에도 전송·저장되지 않습니다.</p>
+</section>
+
+<!-- ② 계산식 -->
+<section class="tab" id="t-calc">
+  <div class="grid2">
+    <div class="card">
+      <h2>계산식 목록</h2>
+      <div class="flist" id="flist"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn sm" id="fAdd">+ 새로 추가</button>
+        <button class="btn sub sm" id="fCopy">복사</button>
+        <button class="btn sub sm" id="fUp">▲</button>
+        <button class="btn sub sm" id="fDn">▼</button>
+        <button class="btn danger sm" id="fDel">삭제</button>
+      </div>
+      <hr style="border:none;border-top:1px solid var(--line);margin:14px 0">
+      <div class="row">
+        <select id="preset"><option value="">기본 제공 계산식 모음에서 가져오기…</option></select>
+        <button class="btn sub sm" id="fSave">파일로 저장(JSON)</button>
+        <button class="btn sub sm" id="fOpen">파일 불러오기</button>
+        <button class="btn sub sm" id="fReset">처음 상태로</button>
+        <input type="file" id="fJ" accept=".json" hidden>
+      </div>
+      <p class="hint">계산식은 이 브라우저에 자동으로 기억됩니다.</p>
+    </div>
+    <div class="card" id="fedit">
+      <h2>계산식 편집</h2>
+      <div class="field"><span>이름</span><input type="text" id="eName"></div>
+      <div class="field"><span>쉽게 만들기 — 분자에 넣을 항목을 체크하고 비율을 정하세요</span>
+        <div class="cats" id="eCats"></div>
+        <div class="row">출고 1회당 <input type="number" id="ePer" min="0" step="1" placeholder="0"> 분 더하기 &nbsp;|&nbsp; 분모
+          <select id="eDen"><option>사업시간</option><option>구속시간</option></select> × 100</div>
+      </div>
+      <div class="field"><span>계산식 (직접 입력도 가능)</span><input type="text" id="eExpr" style="font-family:Consolas,monospace"></div>
+      <div class="field"><span>기준(한도)</span><input type="text" id="eLim" placeholder="예) 115  또는  1인승=50,혼합승=55,2인승=55"></div>
+      <details><summary class="hint">고급 설정 (출고횟수 구간·고정 시간)</summary>
+        <div class="field"><span>출고횟수 구간 <small class="hint">출고준비 분이 경계 이하일 때의 횟수</small></span>
+          <div class="row">경계(분) <input type="text" id="eCuts" placeholder="50,90" style="width:110px"> → 횟수 <input type="text" id="eCnts" placeholder="1,2,3" style="width:110px"></div></div>
+        <div class="field"><span>고정 시간 <small class="hint">예) 출고준비=40, 입고정리=20 (있는 다이아만 대체)</small></span><input type="text" id="eFix"></div>
+      </details>
+      <div class="row" style="margin-top:10px"><button class="btn" id="eApply">적용</button><span class="msg" id="eMsg"></span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ③ 결과 -->
+<section class="tab" id="t-res">
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <div class="sub-tabs" id="rtabs"><button data-r="sum" class="on">종합</button><button data-r="dia">다이아별</button><button data-r="week">요일별</button></div>
+      <div class="row"><span class="hint" id="cnt"></span><button class="btn" id="xls">📥 엑셀로 저장</button></div>
+    </div>
+    <div id="r-sum"><div class="tw"><table id="sumT"></table></div><p class="hint">빨간 숫자 = 기준 초과 다이아 수. 기준: <span id="limTxt"></span></p></div>
+    <div id="r-dia" hidden>
+      <div class="row" style="margin-bottom:8px">
+        <select id="dOff"></select><select id="dCrew"></select>
+        <input type="search" id="dQ" placeholder="다이아번호 검색">
+        <label><input type="checkbox" id="dOver"> 기준 초과만</label>
+        <button class="btn sub sm" id="dAll">보이는 것 모두 포함</button><button class="btn sub sm" id="dNone">보이는 것 모두 제외</button>
+      </div>
+      <div class="tw"><table id="diaT"></table></div>
+      <p class="hint">체크를 해제하면 계산에서 빠집니다. 줄을 누르면 근무 내역을 볼 수 있습니다.</p>
+    </div>
+    <div id="r-week" hidden>
+      <div class="row" style="margin-bottom:8px"><select id="wOff"></select><select id="wCrew"></select>
+        최다 운행 요일 기준 <select id="wPeak"><option value="n">운행 다이아 수</option><option value="trains">운전 구간(열차) 수</option></select></div>
+      <div id="weekBox"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ④ 시뮬레이션 -->
+<section class="tab" id="t-sim">
+  <div class="card">
+    <h2>다이아 하나의 시간을 바꿔 보면 승무율·구속율이 어떻게 달라지는지 계산합니다</h2>
+    <div class="row"><select id="sOff"></select><select id="sDia" style="min-width:260px"></select><button class="btn sub sm" id="sReset">원래대로</button></div>
+    <div id="sInfo" class="hint" style="margin:8px 0"></div>
+    <div class="simgrid" id="sItems"></div>
+    <div class="row" style="margin-top:12px"><button class="btn" id="sRun">계산하기</button><span class="hint">값은 분 단위입니다. 바꾼 칸은 노란색으로 표시됩니다.</span></div>
+  </div>
+  <div class="card"><h2>결과</h2><div class="tw"><table id="simT"></table></div>
+    <p class="hint"><span class="over">빨강</span> = 바꾼 뒤 기준 초과 &nbsp; <span class="fix">초록</span> = 기준 초과가 해소됨</p></div>
+</section>
+</main>
+
+<div id="modal"><div class="box"><div class="row" style="justify-content:space-between"><h2 id="mT" style="margin:0"></h2><button class="btn sub sm" id="mX">닫기</button></div><div id="mB"></div></div></div>
+<div id="loading"><div class="spin"></div><div id="ldT">계산 엔진 준비 중…</div><div class="bar"><i id="ldB"></i></div><div class="hint">인터넷 속도에 따라 처음 한 번은 10~30초 걸릴 수 있습니다</div></div>
+<script src="app.js?v=1"></script>
+</body>
+</html>
