@@ -102,18 +102,17 @@ def table():
     """다이아별 표 데이터(전체, 체크 해제 포함). 화면에서 필터·정렬."""
     names = set(S['cats']) | set(an.SPECIALS); plan = []
     for f in S['formulas']:
-        try: plan.append((an.compile_expr(f['expr'], names), an.parse_limit(f['limit']), f.get('fixed'), f.get('tiers')))
+        try: plan.append((an.compile_expr(f['expr'], names), f.get('fixed'), f.get('tiers')))
         except Exception: plan.append(None)
     rows = []
     for d in S['all']:
-        vals, over = [], []
+        vals = []
         for pl in plan:
-            if pl is None: vals.append(None); over.append(False); continue
-            tree, spec, fx, ti = pl; v = an.eval_expr(tree, an.dia_vars(d, fx, ti)); l = an.limit_for(spec, d['crew'])
-            vals.append(v); over.append(v is not None and l is not None and v > l)
+            if pl is None: vals.append(None); continue
+            tree, fx, ti = pl; vals.append(an.eval_expr(tree, an.dia_vars(d, fx, ti)))
         rows.append({'k': _key(d), 'on': _key(d) not in S['ex'], 'office': d['office'], 'id': d['id'], 'crew': d['crew'],
                      'days': an.days_text(d.get('days')), 'a0': d['a0'] % 1440, 'a1': d['a1'] % 1440, 'bound': d['bound'], 'biz': d['biz'],
-                     'mins': [d['mins'].get(c, 0) for c in S['cats']], 'vals': vals, 'over': over,
+                     'mins': [d['mins'].get(c, 0) for c in S['cats']], 'vals': vals,
                      'stype': d['stype'], 'etype': d['etype'], 'notes': d['notes'], 'pdf': d.get('src') == 'PDF'})
     return _j({'cats': S['cats'], 'fnames': [f['name'] for f in S['formulas']], 'rows': rows})
 
@@ -172,15 +171,19 @@ def sim(k, edit_json):
     p0 = next(x for x in ds0 if _key(x) == k); p1 = next(x for x in ds1 if _key(x) == k)
     g0 = [x for x in ds0 if x['office'] == b['office'] and x['crew'] == b['crew']]
     g1 = [x for x in ds1 if x['office'] == b['office'] and x['crew'] == b['crew']]
+    o0 = [x for x in ds0 if x['office'] == b['office']]; o1 = [x for x in ds1 if x['office'] == b['office']]
     out = []
     for i, f in enumerate(S['formulas']):
-        lim = m0.lim(i, b['crew'])
-        vals = [p0['vals'][i], p1['vals'][i], m0.agg(g0, i)[0], m1.agg(g1, i)[0], m0.agg(ds0, i)[0], m1.agg(ds1, i)[0]]
+        # 판정은 그룹 단위만: 승무구분별 기준 → 소속의 같은 승무구분 전체 / 단일 기준 → 소속 전체
+        crew_rule = isinstance(m0.specs[i], dict)
+        lim = m0.g_limit(g0, i, b['crew']) if crew_rule else m0.g_limit(o0, i, '전체')
+        vals = [p0['vals'][i], p1['vals'][i], m0.agg(g0, i)[0], m1.agg(g1, i)[0], m0.agg(o0, i)[0], m1.agg(o1, i)[0]]
+        a, z = (vals[2], vals[3]) if crew_rule else (vals[4], vals[5])
         tag = ''
-        if lim is not None and vals[1] is not None:
-            if vals[1] > lim: tag = 'over'
-            elif vals[0] is not None and vals[0] > lim: tag = 'fix'
-        out.append({'name': f['name'], 'lim': lim, 'vals': vals, 'tag': tag})
+        if lim is not None and z is not None:
+            if z > lim: tag = 'over'
+            elif a is not None and a > lim: tag = 'fix'
+        out.append({'name': f['name'], 'lim': lim, 'vals': vals, 'tag': tag, 'at': 'crew' if crew_rule else 'office'})
     return _j({'rows': out, 'office': b['office'], 'id': b['id'], 'crew': b['crew'], 'bound0': b['bound'], 'bound1': edit.get('구속시간', b['bound'])})
 
 

@@ -166,12 +166,11 @@ tr.peak td{background:#fff2cc}
       <div class="sub-tabs" id="rtabs"><button data-r="sum" class="on">종합</button><button data-r="dia">다이아별</button><button data-r="week">요일별</button></div>
       <div class="row"><span class="hint" id="cnt"></span><button class="btn" id="xls">📥 엑셀로 저장</button></div>
     </div>
-    <div id="r-sum"><div class="tw"><table id="sumT"></table></div><p class="hint">빨간 숫자 = 기준 초과 다이아 수. 기준: <span id="limTxt"></span></p></div>
+    <div id="r-sum"><div class="tw"><table id="sumT"></table></div><p class="hint">빨간 칸 = 기준 초과. 승무율(승무구분별 기준)은 1인승·2인승·혼합승 전체 줄만, 구속율(단일 기준)은 소속 전체 줄만 판정합니다. 기준: <span id="limTxt"></span></p></div>
     <div id="r-dia" hidden>
       <div class="row" style="margin-bottom:8px">
         <select id="dOff"></select><select id="dCrew"></select>
         <input type="search" id="dQ" placeholder="다이아번호 검색">
-        <label><input type="checkbox" id="dOver"> 기준 초과만</label>
         <button class="btn sub sm" id="dAll">보이는 것 모두 포함</button><button class="btn sub sm" id="dNone">보이는 것 모두 제외</button>
       </div>
       <div class="tw"><table id="diaT"></table></div>
@@ -195,12 +194,12 @@ tr.peak td{background:#fff2cc}
     <div class="row" style="margin-top:12px"><button class="btn" id="sRun">계산하기</button><span class="hint">값은 분 단위입니다. 바꾼 칸은 노란색으로 표시됩니다.</span></div>
   </div>
   <div class="card"><h2>결과</h2><div class="tw"><table id="simT"></table></div>
-    <p class="hint"><span class="over">빨강</span> = 바꾼 뒤 기준 초과 &nbsp; <span class="fix">초록</span> = 기준 초과가 해소됨</p></div>
+    <p class="hint"><span class="over">빨강</span> = 바꾼 뒤 기준 초과 &nbsp; <span class="fix">초록</span> = 기준 초과가 해소됨 &nbsp;(승무율은 같은 승무구분 전체, 구속율은 소속 전체로 판정)</p></div>
 </section>
 </main>
 
 <div id="modal"><div class="box"><div class="row" style="justify-content:space-between"><h2 id="mT" style="margin:0"></h2><button class="btn sub sm" id="mX">닫기</button></div><div id="mB"></div></div></div>
 <div id="loading"><div class="spin"></div><div id="ldT">계산 엔진 준비 중…</div><div class="bar"><i id="ldB"></i></div><div class="hint">인터넷 속도에 따라 처음 한 번은 10~30초 걸릴 수 있습니다</div></div>
-<script src="app.js?v=1"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

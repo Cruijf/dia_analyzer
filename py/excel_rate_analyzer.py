@@ -371,11 +371,18 @@ class Model:
         sv = {k: sum(w * v[k] for w, v in zip(ws_, vs)) for k in list(s.cats) + SPECIALS}
         return eval_expr(s.trees[i], sv), None, None
 
-    def g_limit(s, grp, i):
-        cr = {d['crew'] for d in grp}
-        lims = {s.lim(i, c) for c in cr}
-        if len(lims) == 1: return next(iter(lims))
-        return None if isinstance(s.specs[i], dict) else s.specs[i]
+    def g_limit(s, grp, i, label=None):
+        """그룹 판정 기준. 다이아별 판정은 하지 않는다.
+        · 승무구분별 기준(1인승=50 …): 한 승무구분 전체(1인승·2인승·혼합승 전체)만 판정
+        · 단일 기준(구속율 115 등): 소속 전체(또는 불러온 자료 전체)만 판정"""
+        sp = s.specs[i]
+        if sp is None or not grp: return None
+        if isinstance(sp, dict):
+            cr = {d['crew'] for d in grp}
+            return s.lim(i, next(iter(cr))) if len(cr) == 1 else None
+        if label is not None: return sp if label == '전체' else None
+        offs = {d['office'] for d in grp}
+        return sp if len(grp) == sum(len(s.sel(o)) for o in offs) else None
 
     def g_over(s, grp, i):
         if isinstance(s.specs[i], dict):
@@ -506,7 +513,7 @@ def write_office(wb, M, office, name, src):
     for lab, g in groups:
         row_label(r, f"{lab} ({len(g)}개)")
         for i in range(len(M.F)):
-            ratio, _, _, lim, viol, _o = _ratio_cell(M, g, i); st = _status_v(ratio, lim)
+            ratio, _, _, lim, viol, _o = _ratio_cell(M, g, i, lab); st = _status_v(ratio, lim)
             _mcell(ws, r, 3 + FW * i, 2 + FW * (i + 1), ratio, SUM_FILL, nf='0.00')
             for j in range(3 + FW * i, 3 + FW * (i + 1)): _paint(ws.cell(r, j), st)
         r += 1
@@ -540,7 +547,7 @@ def write_office(wb, M, office, name, src):
     note = _limit_note(M)
     if note: ws.cell(r, 1, note).font = Font(color='595959', size=9)
     r += 2
-    ws.cell(r, 1, '■ 다이아별 상세  (빨강 = 기준 초과)').font = GRP_FONT; r += 1
+    ws.cell(r, 1, '■ 다이아별 상세').font = GRP_FONT; r += 1
     h0 = r; _hdr(ws, h0, heads); r = h0 + 1
     ctr = Alignment(horizontal='center'); red = PatternFill('solid', start_color='F4CCCC', end_color='F4CCCC')
     for crew in M.crews:
@@ -570,10 +577,6 @@ def write_office(wb, M, office, name, src):
                 c._style = copy(protos['time'] if 3 + sh <= j <= cZ else (protos['pct'] if f0 <= j < f0 + nf else protos['plain']))
             r += 1
         r2 = r - 1
-        for k in range(nf):
-            lim = M.lim(k, crew); col = L(f0 + k); rg = f"{col}{r1}:{col}{r2}"
-            if lim is not None:
-                ws.conditional_formatting.add(rg, FormulaRule(formula=[f'AND(ISNUMBER({col}{r1}),{col}{r1}>{lim})'], fill=red, font=OVER_FONT))
         r += 1
         for label, fill, fn in (('합계', SUM_FILL, 'SUM'), ('평균', AVG_FILL, 'AVERAGE')):
             ws.cell(r, 1, f"[{crew}] {label}"); _fillrow(ws, r, nc, fill, BOLD)
@@ -587,44 +590,13 @@ def write_office(wb, M, office, name, src):
         r += 1
     _widths(ws, [12, 12] + ([16] if has_days else []) + [9, 9] + [9] * nC + [9, 11] + [12 if len(f['name']) <= 6 else 26 for f in M.F] + [10, 10, 18])
     detail_end = max(r - 2, h0 + 1)
-    ws.cell(r, 1, '■ 기준 초과 다이아 정리  (위반 다이아/전체 다이아)').font = GRP_FONT; r += 1
-    formula_header(r); r += 1
-    for lab, g in groups:
-        row_label(r, f"{lab} ({len(g)}개)")
-        for i in range(len(M.F)):
-            viol = sum(1 for d in g if M.d_over(d, i))
-            _mcell(ws, r, 3 + FW * i, 2 + FW * (i + 1), f"{viol}/{len(g)}", SUM_FILL)
-            if viol:
-                for j in range(3 + FW * i, 3 + FW * (i + 1)): _paint(ws.cell(r, j), '초과')
-        r += 1
-    r += 1
-    for i, f in enumerate(M.F):
-        if M.specs[i] is None: continue
-        order = {c: n for n, c in enumerate(M.crews)}
-        vl = sorted([d for d in grp if M.d_over(d, i)], key=lambda d: (order.get(d['crew'], 99), -(d['vals'][i] - M.lim(i, d['crew']))))
-        ws.cell(r, 1, f"{f['name']} 기준 초과 다이아 ({len(vl)}/{len(grp)}개)").font = BOLD; r += 1
-        if not vl:
-            ws.cell(r, 1, '없음'); r += 2; continue
-        _mcell(ws, r, 1, 1, '다이아번호', HDR_FILL, HDR_FONT); _mcell(ws, r, 2, 2, '승무구분', HDR_FILL, HDR_FONT)
-        for c1, c2, t in ((3, 4, '계산값(%)'), (5, 6, '기준(%)'), (7, 8, '초과(%p)')): _mcell(ws, r, c1, c2, t, HDR_FILL, HDR_FONT)
-        for c1, t in ((9, '출근'), (10, '퇴근'), (11, '구속시간'), (12, '사업시간')): _mcell(ws, r, c1, c1, t, HDR_FILL, HDR_FONT)
-        ws.row_dimensions[r].height = 24; r += 1
-        for d in vl:
-            lim = M.lim(i, d['crew'])
-            for c1, c2, v, nf_ in ((1, 1, d['id'], None), (2, 2, d['crew'], None), (3, 4, d['vals'][i], '0.00'), (5, 6, lim, 'General'),
-                                   (7, 8, d['vals'][i] - lim, '0.00'), (9, 9, hm(d['a0'], True), None),
-                                   (10, 10, hm(d['a1'] % 1440, True), None), (11, 11, hm(d['bound'], True), None), (12, 12, hm(d['biz'], True), None)):
-                _mcell(ws, r, c1, c2, v, nf=nf_)
-            _paint(ws.cell(r, 3), '초과'); _paint(ws.cell(r, 4), '초과'); r += 1
-        r += 1
     ws.freeze_panes = 'C1'; ws.auto_filter.ref = f"A{h0}:{L(nc)}{detail_end}"
 
 
-def _ratio_cell(M, g, i):
-    ratio, num, den = M.agg(g, i); lim = M.g_limit(g, i)
-    viol = sum(1 for d in g if M.d_over(d, i))
+def _ratio_cell(M, g, i, label=None):
+    ratio, num, den = M.agg(g, i); lim = M.g_limit(g, i, label)
     over = bool(ratio is not None and lim is not None and ratio > lim)
-    return ratio, num, den, lim, viol, over
+    return ratio, num, den, lim, 0, over
 
 
 def _limcell(M, i, lim):
@@ -654,19 +626,17 @@ def _style_row(ws, r, nc, o, label):
 
 def write_stat(wb, M, i, name):
     ws = wb.create_sheet(name); f = M.F[i]
-    heads = ['소속', '구분', '다이아 수', '분자 합(h)', '분모 합(h)', f['name'] + '(%)', '위반 다이아', '위반율(%)']
-    _title(ws, 8, f"[{f['name']}] 소속별 · 승무구분별 집계", M.ftext(i)); _hdr(ws, 4, heads); r = 5
+    heads = ['소속', '구분', '다이아 수', '분자 합(h)', '분모 합(h)', f['name'] + '(%)']
+    _title(ws, 6, f"[{f['name']}] 소속별 · 승무구분별 집계", M.ftext(i)); _hdr(ws, 4, heads); r = 5
     for o, label, g in _rows(M):
-        ratio, num, den, lim, viol, over = _ratio_cell(M, g, i)
-        row = [o, label, len(g), _r1(num) if num is not None else '-', _r1(den) if den is not None else '-',
-               _r1(ratio), viol, viol / len(g) * 100]
+        ratio, num, den, lim, viol, over = _ratio_cell(M, g, i, label)
+        row = [o, label, len(g), _r1(num) if num is not None else '-', _r1(den) if den is not None else '-', _r1(ratio)]
         for j, v in enumerate(row, 1):
             c = ws.cell(r, j, v); c.alignment = Alignment(horizontal='center'); c.border = BORDER
-        _style_row(ws, r, 8, o, label)
+        _style_row(ws, r, 6, o, label)
         _paint(ws.cell(r, 6), _status_v(ratio, lim))
-        if viol: ws.cell(r, 7).fill, ws.cell(r, 7).font = OVER_FILL, OVER_FONT
         r += 1
-    _widths(ws, [16, 10, 10, 12, 12, 14, 12, 12]); ws.freeze_panes = 'C5'; ws.auto_filter.ref = f"A4:H{r - 1}"
+    _widths(ws, [16, 10, 10, 12, 12, 14]); ws.freeze_panes = 'C5'; ws.auto_filter.ref = f"A4:F{r - 1}"
 
 
 def write_total(wb, M):
@@ -676,14 +646,7 @@ def write_total(wb, M):
     nc = len(heads)
     _title(ws, nc, '소속별 통계 (불러온 모든 사업소 기준)',
            '종합 = 그룹 전체의 (분자 합/분모 합)×100 (기준 초과 시 빨간색) / 평균 = 다이아별 계산값의 산술평균')
-    ws['A4'] = '계산식별 기준 위반 요약'; ws['A4'].font = GRP_FONT
-    _hdr(ws, 5, ['계산식', '위반 다이아 수', '전체 다이아 수', '위반율(%)'])
-    for i, f in enumerate(M.F):
-        v = sum(1 for d in M.dias if M.d_over(d, i))
-        for j, x in enumerate([f['name'], v, len(M.dias), v / len(M.dias) * 100], 1):
-            c = ws.cell(6 + i, j, x); c.alignment = Alignment(horizontal='center'); c.border = BORDER
-        if v: ws.cell(6 + i, 2).fill, ws.cell(6 + i, 2).font = OVER_FILL, OVER_FONT
-    hdr = 6 + nF + 1; _hdr(ws, hdr, heads); r = hdr + 1
+    hdr = 4; _hdr(ws, hdr, heads); r = hdr + 1
     for o, label, g in _rows(M):
         row = [o, label, len(g), sum(d['biz'] for d in g) / 60] + [hm(sum(d['mins'][c] for d in g)) for c in M.cats]
         for i in range(nF): row += [_r1(M.agg(g, i)[0]), _mean([d['vals'][i] for d in g])]
@@ -691,7 +654,7 @@ def write_total(wb, M):
             c = ws.cell(r, j, v); c.alignment = Alignment(horizontal='center'); c.border = BORDER
         _style_row(ws, r, nc, o, label)
         for i in range(nF):
-            rc = _ratio_cell(M, g, i); _paint(ws.cell(r, 5 + nC + 2 * i), _status_v(rc[0], rc[3]))
+            rc = _ratio_cell(M, g, i, label); _paint(ws.cell(r, 5 + nC + 2 * i), _status_v(rc[0], rc[3]))
         r += 1
     _widths(ws, [16, 10] + [13] * (nc - 2)); ws.row_dimensions[hdr].height = 45
     ws.freeze_panes = f"C{hdr + 1}"; ws.auto_filter.ref = f"A{hdr}:{get_column_letter(nc)}{r - 1}"
@@ -704,17 +667,14 @@ def compare_data(M):
         rs = [M.agg(g, i)[0] for i in idx]
         if rs[0] is None: continue
         diffs = [None if rs[k] is None else rs[k] - rs[0] for k in range(1, n)]
-        flips = [sum(1 for d in g if M.d_over(d, 0) != M.d_over(d, idx[k])) for k in range(1, n)]
-        rows.append((o, label, {'rs': rs, 'diffs': diffs, 'flips': flips}))
+        rows.append((o, label, {'rs': rs, 'diffs': diffs}))
     cand = [(x['diffs'][k], o, c, M.F[idx[k + 1]]['name']) for o, c, x in rows if o != '전체' and c != '전체'
             for k in range(n - 1) if x['diffs'][k] is not None]
     lines = []
     if cand:
         hi, lo = max(cand), min(cand)
-        nflip = sum(sum(x['flips']) for o, c, x in rows if o == '전체' and c == '전체')
         lines = [f"최대 상승: {hi[1]} · {hi[2]} · {hi[3]} ({hi[0]:+.2f}%p)" if hi[0] > 0 else "최대 상승: 없음",
-                 f"최대 하락: {lo[1]} · {lo[2]} · {lo[3]} ({lo[0]:+.2f}%p)" if lo[0] < 0 else "최대 하락: 없음",
-                 f"판정 변화: {nflip}개 다이아" if nflip else "판정 변화: 없음"]
+                 f"최대 하락: {lo[1]} · {lo[2]} · {lo[3]} ({lo[0]:+.2f}%p)" if lo[0] < 0 else "최대 하락: 없음"]
     return rows, lines
 
 
@@ -723,8 +683,7 @@ def write_compare(wb, M, data):
     ws = wb.create_sheet('기준대비_비교'); b = M.F[0]['name']
     heads = ['소속', '구분', f'기준 {b}(%)'] + [M.F[idx[k]]['name'] for k in range(1, n)]; nc = len(heads)
     _title(ws, nc, f'기본 {b} 대비 계산식별 차이(%p) - 소속별 · 승무구분별',
-           '표의 숫자 = 이 계산식(%) - 기본 계산식(%) (퍼센트포인트 차이, 양수=상승·음수=하락) / '
-           '굵은 빨간 테두리 = 이 계산식으로 바꾸면 기준초과·정상 판정이 뒤바뀌는 다이아가 있는 셀 / 셀 메모에 실제 비율, 증감율(%), 판정 변화 다이아 수')
+           '표의 숫자 = 이 계산식(%) - 기본 계산식(%) (퍼센트포인트 차이, 양수=상승·음수=하락) / 셀 메모에 실제 비율, 증감율(%)')
     ws['A3'] = '  |  '.join(lines[:2]); ws['A3'].font = BOLD; ws['A3'].fill = SUM_FILL
     ws.merge_cells(start_row=3, start_column=1, end_row=3, end_column=nc)
     _hdr(ws, 5, heads); r = 6; red = Side(style='medium', color='C00000')
@@ -736,9 +695,7 @@ def write_compare(wb, M, data):
             cell = ws.cell(r, 4 + k)
             if x['diffs'][k] is not None:
                 pct = (x['rs'][k + 1] - x['rs'][0]) / x['rs'][0] * 100 if x['rs'][0] else 0
-                cell.comment = Comment(f"실제 {x['rs'][k + 1]:.2f}% (기준 대비 {pct:+.2f}%) · 판정 변화 {x['flips'][k]}개 다이아", 'analyzer')
-            if x['flips'][k]:
-                cell.border = Border(left=red, right=red, top=red, bottom=red); cell.font = OVER_FONT
+                cell.comment = Comment(f"실제 {x['rs'][k + 1]:.2f}% (기준 대비 {pct:+.2f}%)", 'analyzer')
         r += 1
     _widths(ws, [16, 10, 16] + [23] * (n - 1)); ws.freeze_panes = 'C6'; ws.auto_filter.ref = f"A5:{get_column_letter(nc)}{r - 1}"
 
@@ -775,12 +732,12 @@ def write_summary(wb, M, src, data):
             if bold: c.font = BOLD
         for j in fills: ws.cell(r, j).fill, ws.cell(r, j).font = OVER_FILL, OVER_FONT
     sec(4, '계산식별 현황 (전체 사업소 종합)')
-    _hdr(ws, 5, ['계산식', '전체 종합(%)', '기준(%)', '판정', '위반 다이아 수', '위반율(%)']); r = 6
+    _hdr(ws, 5, ['계산식', '전체 종합(%)', '기준(%)', '판정']); r = 6
     for i, f in enumerate(M.F):
-        ratio, _, _, lim, viol, over = _ratio_cell(M, M.dias, i)
+        ratio, _, _, lim, viol, over = _ratio_cell(M, M.dias, i, '전체')
         st = _status_v(ratio, lim)
         put(r, [f['name'], _r1(ratio), _limcell(M, i, lim).replace('%', ''),
-                st if st else '다이아별 판정', viol, viol / N * 100], [5] if viol else [])
+                st if st else ('승무구분별 판정' if isinstance(M.specs[i], dict) else '-')])
         _paint(ws.cell(r, 2), st); _paint(ws.cell(r, 4), st); ws.row_dimensions[r].height = _lh(f['name'], 26); r += 1
     r += 1; sec(r, '소속 × 구분 매트릭스  ·  빨강 = 기준 초과'); r += 1
     r += 1
@@ -796,19 +753,18 @@ def write_summary(wb, M, src, data):
                 g = [d for d in base if in_group(d, lab)]
                 c = ws.cell(r, cj); c.alignment = CENTER; c.border = BORDER
                 if g:
-                    ratio, _, _, lim, viol, _o = _ratio_cell(M, g, i); st = _status_v(ratio, lim)
+                    ratio, _, _, lim, viol, _o = _ratio_cell(M, g, i, lab); st = _status_v(ratio, lim)
                     c.value = ratio; c.number_format = _nf(st); _paint(c, st)
             r += 1
         r += 1
     sec(r, '소속별 종합 현황 (전체 · 승무구분별)'); r += 1
-    _hdr(ws, r, ['소속', '구분', '다이아 수'] + [x for f in M.F for x in (f['name'] + ' 종합(%)', '위반 다이아')]); r += 1
+    _hdr(ws, r, ['소속', '구분', '다이아 수'] + [f['name'] + ' 종합(%)' for f in M.F]); r += 1
     for o, label, g in _rows(M):
         vals, fills, sts = [o, label, len(g)], [], []
         for i in range(nF):
-            ratio, _, _, lim, viol, over = _ratio_cell(M, g, i)
-            vals += [_r1(ratio), viol]
-            sts.append((4 + 2 * i, _status_v(ratio, lim)))
-            if viol: fills.append(5 + 2 * i)
+            ratio, _, _, lim, viol, over = _ratio_cell(M, g, i, label)
+            vals += [_r1(ratio)]
+            sts.append((4 + i, _status_v(ratio, lim)))
         put(r, vals, fills, SUM_FILL if label != '전체' else (ALL_FILL if o == '전체' else OFF_FILL), label == '전체')
         for j in fills: ws.cell(r, j).fill = OVER_FILL; ws.cell(r, j).font = OVER_FONT
         for j, st in sts: _paint(ws.cell(r, j), st)
@@ -851,7 +807,7 @@ def write_summary(wb, M, src, data):
                     dv = sum(x for x in (delta([d for d in M.sel(oo) if d['crew'] == c], k) for oo, _ in offs) if x is not None) \
                         if tot and all(delta([d for d in M.sel(oo) if d['crew'] == c], k) is not None for oo, _ in offs) else (None if tot else delta(g, k))
                     vals += [_r1(ratio), _hdelta(dv)]
-                    lim = M.lim(k, c)
+                    lim = M.g_limit(g, k, c)
                     if ratio is not None and lim is not None and ratio > lim: fills.append(len(vals) - 1)
                 put(r, vals, fills, ALL_FILL if tot else SUM_FILL, tot)
                 for j in fills: ws.cell(r, j).fill = OVER_FILL; ws.cell(r, j).font = OVER_FONT
@@ -862,7 +818,7 @@ def write_summary(wb, M, src, data):
         r += 1; sec(r, '기준대비 비교 요약'); r += 1
         for t in data[1]:
             ws.cell(r, 1, t); ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=nc); r += 1
-    ws.cell(r + 1, 1, '※ 종합 = 그룹 전체의 (분자 합/분모 합)×100. 기준이 승무구분마다 다른 "전체" 줄은 종합 판정 대신 다이아별 위반 수로 확인합니다.').font = Font(color='555555')
+    ws.cell(r + 1, 1, '※ 종합 = 그룹 전체의 (분자 합/분모 합)×100. 빨강 판정: 승무구분별 기준(승무율)은 1인승·2인승·혼합승 전체 줄만, 단일 기준(구속율)은 소속 전체 줄만 판정합니다.').font = Font(color='555555')
     _widths(ws, [26, 16, 18] + [18, 14] * max(len(M.alts), 2))
 
 
@@ -901,7 +857,8 @@ def summary_rows(dias, cats, formulas, M=None):
     def row(office, label, grp):
         r = [office, label, len(grp), fmt(sum(d['bound'] for d in grp) / len(grp)), fmt(sum(d['biz'] for d in grp) / len(grp))]
         for i in range(len(formulas)):
-            r += [M.agg(grp, i)[0], sum(1 for d in grp if M.d_over(d, i))]
+            v = M.agg(grp, i)[0]; l = M.g_limit(grp, i, label)
+            r += [v, bool(v is not None and l is not None and v > l)]
         return r
     out = []
     for o in offices + ['전체']:
@@ -943,7 +900,7 @@ def days_text(days):
 
 class WeekModel:
     def __init__(s, M, office='전체', crew='전체', peak_by=None, peak=None):
-        s.M = M; nF = len(M.F); s.peak_by = peak_by or getattr(M, 'peak_by', 'n')
+        s.M = M; s.crew = crew; nF = len(M.F); s.peak_by = peak_by or getattr(M, 'peak_by', 'n')
         grp = [d for d in M.dias if (office == '전체' or d['office'] == office) and in_group(d, crew)]
         s.total_n = len(grp); s.known = [d for d in grp if d.get('days')]; s.unknown = s.total_n - len(s.known)
         s.rows = []
@@ -963,7 +920,7 @@ class WeekModel:
             s.best.append(max(v, key=lambda t: (t[0], -t[1])) if v else None)
 
     def over(s, g, i, ratio):
-        lim = s.M.g_limit(g, i)
+        lim = s.M.g_limit(g, i, s.crew)
         return ratio is not None and lim is not None and ratio > lim
 
     def peak_text(s, w):
