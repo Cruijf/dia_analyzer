@@ -115,7 +115,7 @@ def table():
         rows.append({'k': _key(d), 'on': _key(d) not in S['ex'], 'office': d['office'], 'id': d['id'], 'crew': d['crew'],
                      'days': an.days_text(d.get('days')), 'a0': d['a0'] % 1440, 'a1': d['a1'] % 1440, 'bound': d['bound'], 'biz': d['biz'],
                      'mins': [d['mins'].get(c, 0) for c in S['cats']], 'vals': vals,
-                     'stype': d['stype'], 'etype': d['etype'], 'notes': d['notes'], 'pdf': d.get('src') == 'PDF'})
+                     'stype': d['stype'], 'etype': d['etype'], 'notes': d['notes'], 'pdf': d.get('src') == 'PDF', 'stats': d.get('src') == '통계'})
     return _j({'cats': S['cats'], 'fnames': [f['name'] for f in S['formulas']], 'rows': rows})
 
 
@@ -155,40 +155,6 @@ def export(path, peak_by='n'):
 
 
 # ---------------- 시뮬레이션 ----------------
-def sim_items(k):
-    b = next(x for x in S['all'] if _key(x) == k)
-    return _j([['구속시간', b['bound']]] + [[c, b['mins'].get(c, 0)] for c in S['cats'] if b['mins'].get(c, 0) or c in ('휴게', '승계')])
-
-
-def sim(k, edit_json):
-    edit = json.loads(edit_json); act = _act()
-    b = next((x for x in act if _key(x) == k), None)
-    if b is None: raise ValueError('이 다이아는 계산에서 제외(체크 해제)되어 있습니다.')
-    v = copy.deepcopy(b)
-    for kk, val in edit.items():
-        if kk == '구속시간': v['bound'] = val
-        else: v['mins'][kk] = val
-    ds0 = copy.deepcopy(act); ds1 = [v if _key(x) == k else x for x in copy.deepcopy(act)]
-    m0 = an.Model(ds0, S['cats'], S['formulas']); m1 = an.Model(ds1, S['cats'], S['formulas'])
-    p0 = next(x for x in ds0 if _key(x) == k); p1 = next(x for x in ds1 if _key(x) == k)
-    g0 = [x for x in ds0 if x['office'] == b['office'] and x['crew'] == b['crew']]
-    g1 = [x for x in ds1 if x['office'] == b['office'] and x['crew'] == b['crew']]
-    o0 = [x for x in ds0 if x['office'] == b['office']]; o1 = [x for x in ds1 if x['office'] == b['office']]
-    out = []
-    for i, f in enumerate(S['formulas']):
-        # 판정은 그룹 단위만: 승무구분별 기준 → 소속의 같은 승무구분 전체 / 단일 기준 → 소속 전체
-        crew_rule = isinstance(m0.specs[i], dict)
-        lim = m0.g_limit(g0, i, b['crew']) if crew_rule else m0.g_limit(o0, i, '전체')
-        vals = [p0['vals'][i], p1['vals'][i], m0.agg(g0, i)[0], m1.agg(g1, i)[0], m0.agg(o0, i)[0], m1.agg(o1, i)[0]]
-        a, z = (vals[2], vals[3]) if crew_rule else (vals[4], vals[5])
-        tag = ''
-        if lim is not None and z is not None:
-            if z > lim: tag = 'over'
-            elif a is not None and a > lim: tag = 'fix'
-        out.append({'name': f['name'], 'lim': lim, 'vals': vals, 'tag': tag, 'at': 'crew' if crew_rule else 'office'})
-    return _j({'rows': out, 'office': b['office'], 'id': b['id'], 'crew': b['crew'], 'bound0': b['bound'], 'bound1': edit.get('구속시간', b['bound'])})
-
-
 def info_j(): return _j(info())
 
 

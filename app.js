@@ -9,7 +9,7 @@ const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ? 
 const XCREW_DIA_URL = 'https://xcrew.korail.com/extrCrewMg/extrCrewDiaList.do';
 
 // ───────── 계산 엔진(작업자) ─────────
-const W = new Worker('worker.js?v=5');
+const W = new Worker('worker.js?v=6');
 let seq = 0; const wait = {};
 W.onmessage = ({ data }) => {
   if (data.kind === 'progress') { $('#ldT').textContent = data.text; $('#ldB').style.width = data.pct + '%'; }
@@ -33,7 +33,7 @@ async function busy(text, job) {
 }
 
 // ───────── 상태 ─────────
-const st = { info: null, cats: [], F: [], fi: 0, tbl: null, dirty: true, ex: new Set(), sort: null, rtab: 'sum', simK: null, simBase: {} };
+const st = { info: null, cats: [], F: [], fi: 0, tbl: null, dirty: true, ex: new Set(), sort: null, rtab: 'sum' };
 const DEF_F = [
   { name: '승무율', expr: '(운전+입환+감시*0.5+편승*0.5)/사업시간*100', limit: '1인승=50,혼합승=55,2인승=55' },
   { name: '구속율', expr: '구속시간/사업시간*100', limit: '115' }];
@@ -52,7 +52,7 @@ async function onReady() {
 function setStatus() {
   const i = st.info;
   $('#status').textContent = i && i.n ? `${i.src} · 다이아 ${i.act}/${i.n}개 · 소속 ${i.offices.length}곳` + (i.has_days ? ` · 요일 ${i.has_days}개` : '') : '자료를 불러오세요';
-  $$('nav button[data-t=res], nav button[data-t=sim], nav button[data-t=rule]').forEach(b => b.disabled = !(i && i.n));
+  $$('nav button[data-t=res], nav button[data-t=rule]').forEach(b => b.disabled = !(i && i.n));
 }
 function changed() { st.dirty = true; st.tbl = null; st.rule = null; }
 
@@ -62,7 +62,6 @@ function showTab(t) {
   $$('nav button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   $$('.tab').forEach(s => s.classList.toggle('on', s.id === 't-' + t));
   if (t === 'res') refreshRes();
-  if (t === 'sim') fillSimSel();
   if (t === 'rule') initRule();
 }
 
@@ -213,12 +212,13 @@ $('#fJ').onchange = async e => {
 };
 
 // ───────── ③ 결과 ─────────
-$$('#rtabs button').forEach(b => b.onclick = () => { st.rtab = b.dataset.r; $$('#rtabs button').forEach(x => x.classList.toggle('on', x === b)); ['sum', 'dia', 'week'].forEach(k => $('#r-' + k).hidden = k !== st.rtab); refreshRes(); });
+$$('#rtabs button').forEach(b => b.onclick = () => { st.rtab = b.dataset.r; $$('#rtabs button').forEach(x => x.classList.toggle('on', x === b)); ['sum', 'off', 'dia', 'week'].forEach(k => $('#r-' + k).hidden = k !== st.rtab); refreshRes(); });
 async function refreshRes() {
   if (!st.info || !st.info.n) return;
   if (!st.tbl) st.tbl = await busy('계산 중…', () => api('table'));
   $('#cnt').textContent = `계산 포함 ${st.tbl.rows.length - st.ex.size} / ${st.tbl.rows.length}개`;
   if (st.rtab === 'sum') await renderSum();
+  if (st.rtab === 'off') await renderOff();
   if (st.rtab === 'dia') renderDia();
   if (st.rtab === 'week') await renderWeek();
 }
@@ -234,6 +234,35 @@ async function renderSum() {
   }
   $('#sumT').innerHTML = h;
 }
+async function renderOff() {
+  fillSel('#oOff', st.info.offices, true);
+  const off = $('#oOff').value, s = await api('summary'), T = st.tbl, nF = s.fnames.length;
+  let h = '<tr><th>구분</th><th>다이아</th><th>평균 구속</th><th>평균 사업</th>' + s.fnames.map(n => `<th>${esc(n)}</th>`).join('') + '</tr>';
+  for (const r of s.rows.filter(r => r[0] === off)) {
+    h += `<tr class="${r[1] === '전체' ? 'g1' : ''}"><td>${esc(r[1])}</td><td>${r[2]}</td><td>${r[3]}</td><td>${r[4]}</td>`;
+    for (let i = 0; i < nF; i++) h += `<td class="${r[6 + i * 2] ? 'over' : ''}">${f2(r[5 + i * 2])}</td>`;
+    h += '</tr>';
+  }
+  $('#oSum').innerHTML = h;
+  const rows = T.rows.filter(r => r.office === off && !st.ex.has(r.k));
+  const crews = st.info.crews.filter(c => rows.some(r => r.crew === c));
+  const grps = [['전체', rows], ...crews.map(c => [c, rows.filter(r => r.crew === c)])];
+  const ci = T.cats.map((c, j) => j).filter(j => rows.some(r => r.mins[j]));
+  const sum = (g, f) => g.reduce((a, r) => a + f(r), 0);
+  h = '<tr><th rowspan="2">항목</th>' + grps.map(([l, g]) => `<th colspan="2">${esc(l)} (${g.length}개)</th>`).join('') + '</tr><tr>' + grps.map(() => '<th>합계</th><th>평균</th>').join('') + '</tr>';
+  const line = (name, f, cls) => `<tr class="${cls || ''}"><td>${esc(name)}</td>` + grps.map(([, g]) => { const t = sum(g, f); return `<td>${hm(t)}</td><td>${g.length ? hm(t / g.length) : '-'}</td>`; }).join('') + '</tr>';
+  h += ci.map(j => line(T.cats[j], r => r.mins[j])).join('') + line('구속시간', r => r.bound, 'g1') + line('사업시간', r => r.biz, 'g1');
+  $('#oCat').innerHTML = h;
+  h = '<tr><th>다이아</th><th>승무</th><th>요일</th><th>출근</th><th>퇴근</th>' + ci.map(j => `<th>${esc(T.cats[j])}</th>`).join('') + '<th>구속</th><th>사업</th>' + T.fnames.map(n => `<th>${esc(n)}</th>`).join('') + '</tr>';
+  for (const [c, g] of grps.slice(1)) {
+    h += `<tr class="g1"><td colspan="${7 + ci.length + T.fnames.length}" class="l">[${esc(c)}] ${g.length}개</td></tr>`;
+    h += g.map(r => `<tr class="click" data-k="${esc(r.k)}"><td>${esc(r.id)}</td><td>${esc(r.crew)}</td><td>${esc(r.days)}</td><td>${r.stats ? '-' : hm(r.a0)}</td><td>${r.stats ? '-' : hm(r.a1)}</td>` +
+      ci.map(j => `<td>${r.mins[j] ? hm(r.mins[j]) : ''}</td>`).join('') + `<td>${hm(r.bound)}</td><td>${hm(r.biz)}</td>` + r.vals.map(v => `<td>${f2(v)}</td>`).join('') + '</tr>').join('');
+  }
+  $('#oDia').innerHTML = rows.length ? h : '<tr><td>계산에 포함된 다이아가 없습니다</td></tr>';
+  $$('#oDia tr.click').forEach(tr => tr.onclick = () => showDetail(tr.dataset.k));
+}
+$('#oOff').onchange = renderOff;
 function fillSel(sel, items, keep) { const v = $(sel).value; $(sel).innerHTML = items.map(x => `<option>${esc(x)}</option>`).join(''); if (keep && items.includes(v)) $(sel).value = v; }
 function renderDia() {
   const T = st.tbl; fillSel('#dOff', ['전체 소속', ...st.info.offices], true); fillSel('#dCrew', ['전체 승무', ...st.info.crews], true);
@@ -291,41 +320,7 @@ $('#xls').onclick = async () => {
 };
 function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
 
-// ───────── ④ 시뮬레이션 ─────────
-async function fillSimSel() {
-  if (!st.tbl) st.tbl = await busy('계산 중…', () => api('table'));
-  fillSel('#sOff', st.info.offices, true); fillSimDia();
-}
-function fillSimDia() {
-  const off = $('#sOff').value, prev = $('#sDia').value;
-  const rows = st.tbl.rows.filter(r => r.office === off && !st.ex.has(r.k));
-  $('#sDia').innerHTML = rows.map(r => `<option value="${esc(r.k)}">${esc(r.id)} · ${esc(r.crew)}${r.days ? ' · ' + esc(r.days) : ''}</option>`).join('');
-  if (rows.some(r => r.k === prev)) $('#sDia').value = prev;
-  loadSim();
-}
-$('#sOff').onchange = fillSimDia; $('#sDia').onchange = loadSim;
-async function loadSim() {
-  const k = $('#sDia').value; st.simK = k; $('#simT').innerHTML = '';
-  if (!k) { $('#sItems').innerHTML = ''; return; }
-  const items = await api('sim_items', [k]); st.simBase = Object.fromEntries(items);
-  const r = st.tbl.rows.find(x => x.k === k);
-  $('#sInfo').textContent = `출근 ${hm(r.a0)} · 퇴근 ${hm(r.a1)} · 구속 ${hm(r.bound)} · 사업 ${hm(r.biz)}`;
-  $('#sItems').innerHTML = items.map(([c, v]) => `<label><span>${esc(c)} <small>${hm(v)}</small></span><input type="number" min="0" step="1" value="${v}" data-c="${esc(c)}"></label>`).join('');
-  $$('#sItems input').forEach(e => e.oninput = () => { e.parentElement.classList.toggle('chg', +e.value !== st.simBase[e.dataset.c]); e.previousElementSibling.querySelector('small').textContent = hm(+e.value); });
-  runSim();
-}
-$('#sReset').onclick = loadSim;
-async function runSim() {
-  const edit = {}; $$('#sItems input').forEach(e => { const v = +e.value; if (v !== st.simBase[e.dataset.c]) edit[e.dataset.c] = v; });
-  const r = await busy('시뮬레이션 계산 중…', () => api('sim', [st.simK, JSON.stringify(edit)]));
-  const ch = (a, b, tag) => `<td>${f2(a)}</td><td class="${tag || ''}">${f2(b)}${a != null && b != null && Math.abs(b - a) > 1e-9 ? ` <small>(${b > a ? '+' : ''}${(b - a).toFixed(2)})</small>` : ''}</td>`;
-  $('#simT').innerHTML = `<tr><th rowspan="2" class="l">계산식</th><th rowspan="2">기준</th><th colspan="2">이 다이아</th><th colspan="2">${esc(r.office)} ${esc(r.crew)} 전체</th><th colspan="2">${esc(r.office)} 전체</th></tr><tr><th>지금</th><th>바꾼 뒤</th><th>지금</th><th>바꾼 뒤</th><th>지금</th><th>바꾼 뒤</th></tr>` +
-    r.rows.map(x => `<tr><td class="l">${esc(x.name)}</td><td>${x.lim == null ? '-' : x.lim}</td>${ch(x.vals[0], x.vals[1])}${ch(x.vals[2], x.vals[3], x.at === 'crew' && x.tag)}${ch(x.vals[4], x.vals[5], x.at === 'office' && x.tag)}</tr>`).join('') +
-    `<tr><td class="l">구속시간</td><td>-</td><td>${hm(r.bound0)}</td><td>${hm(r.bound1)}</td><td colspan="4"></td></tr>`;
-}
-$('#sRun').onclick = runSim;
-
-// ───────── ⑤ 근무기준 점검 (2026.12.9 합의) ─────────
+// ───────── ④ 근무기준 점검 (2026.12.9 합의) ─────────
 const toMin = t => { const m = String(t).trim().match(/^(\d{1,2}):?(\d{2})?$/); return m ? +m[1] * 60 + +(m[2] || 0) : NaN; };
 async function initRule() {
   if (st.homeAuto && st.homeSrc === st.info.src) return;
