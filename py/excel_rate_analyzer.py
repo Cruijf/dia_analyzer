@@ -279,11 +279,22 @@ def dep_count(prep, tiers=None):
     return t['counts'][-1]
 
 
-def dia_vars(d, fixed=None, tiers=None):
+def end_clean_row(d):
+    """다이아 끝(비상·휴게·승계 대기 제외)의 정리 행 — 없으면 None"""
+    rows = [x for x in d['rows'] if x.get('dur')]
+    while rows and rows[-1]['cat'] in ('비상', '휴게', '승계'): rows.pop()
+    return rows[-1] if rows and rows[-1]['cat'] in ('정리', '편승정리', '입고정리') else None
+
+
+def dia_vars(d, fixed=None, tiers=None, end_fix=None):
     m, bound = dict(d['mins']), d['bound']
     for c, v in (fixed or {}).items():
         if c not in DERIVED and m.get(c, 0) > 0:
             bound += v - m[c]; m[c] = v
+    if end_fix:                                   # 종료 시 정리시간만 바꿈 (예: 정리 15분, 입고정리 20분)
+        x = end_clean_row(d)
+        if x is not None and x['cat'] in end_fix:
+            dv = end_fix[x['cat']] - x['dur']; m[x['cat']] = m.get(x['cat'], 0) + dv; bound += dv
     return {**m, '구속시간': bound, '사업시간': bound - m.get('휴게', 0), '출고횟수': dep_count(m.get('출고준비', 0), tiers)}
 
 
@@ -329,6 +340,7 @@ class Model:
         s.specs = [parse_limit(f['limit']) for f in formulas]
         s.fixed = [f.get('fixed') for f in formulas]
         s.tiers = [f.get('tiers') for f in formulas]
+        s.endfix = [f.get('end_fix') for f in formulas]
         s.splits = [split_ratio(t) for t in s.trees]
         s._code = [None if sp is None else (compile(ast.Expression(body=sp[0]), '<A>', 'eval'),
                                            compile(ast.Expression(body=sp[1]), '<B>', 'eval'), sp[2]) for sp in s.splits]
@@ -351,7 +363,7 @@ class Model:
 
     def _vars(s, d, i):
         k = (id(d), i); v = s._dv.get(k)
-        if v is None: v = s._dv[k] = dia_vars(d, s.fixed[i], s.tiers[i])
+        if v is None: v = s._dv[k] = dia_vars(d, s.fixed[i], s.tiers[i], s.endfix[i])
         return v
 
     def agg(s, grp, i):
@@ -404,6 +416,7 @@ class Model:
         if '출고횟수' in f['expr']:
             tt = f.get('tiers') or DEFAULT_TIERS
             t += "   [출고횟수: " + ', '.join(f"출고준비≤{c:g}분={n:g}회" for c, n in zip(tt['cuts'], tt['counts'])) + f", 그 외={tt['counts'][-1]:g}회]"
+        if f.get('end_fix'): t += "   [종료 정리: " + ', '.join(f"{k} {v:g}분" for k, v in f['end_fix'].items()) + "]"
         if f.get('fixed'): t += "   [고정분: " + ', '.join(f"{k}={v:g}분" for k, v in f['fixed'].items()) + "]"
         return t
 
@@ -571,7 +584,7 @@ def write_office(wb, M, office, name, src):
                 nest = f"{tt['counts'][-1]:g}"
                 for cut, cnt in reversed(list(zip(tt['cuts'], tt['counts']))): nest = f"IF({ref['출고준비']}<={cut:g},{cnt:g},{nest})"
                 ref['출고횟수'] = f"IF({ref['출고준비']}<=0,0,{nest})"
-                vals[f0 + k] = f'=IFERROR({to_excel(M.trees[k], ref)},"")'
+                vals[f0 + k] = d['vals'][k] if M.endfix[k] else f'=IFERROR({to_excel(M.trees[k], ref)},"")'
             for j in range(1, nc + 1):
                 c = ws.cell(r, j, vals.get(j))
                 c._style = copy(protos['time'] if 3 + sh <= j <= cZ else (protos['pct'] if f0 <= j < f0 + nf else protos['plain']))

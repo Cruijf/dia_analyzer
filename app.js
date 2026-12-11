@@ -9,7 +9,7 @@ const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ? 
 const XCREW_DIA_URL = 'https://xcrew.korail.com/extrCrewMg/extrCrewDiaList.do';
 
 // ───────── 계산 엔진(작업자) ─────────
-const W = new Worker('worker.js?v=2');
+const W = new Worker('worker.js?v=3');
 let seq = 0; const wait = {};
 W.onmessage = ({ data }) => {
   if (data.kind === 'progress') { $('#ldT').textContent = data.text; $('#ldB').style.width = data.pct + '%'; }
@@ -52,9 +52,9 @@ async function onReady() {
 function setStatus() {
   const i = st.info;
   $('#status').textContent = i && i.n ? `${i.src} · 다이아 ${i.act}/${i.n}개 · 소속 ${i.offices.length}곳` + (i.has_days ? ` · 요일 ${i.has_days}개` : '') : '자료를 불러오세요';
-  $$('nav button[data-t=res], nav button[data-t=sim]').forEach(b => b.disabled = !(i && i.n));
+  $$('nav button[data-t=res], nav button[data-t=sim], nav button[data-t=rule]').forEach(b => b.disabled = !(i && i.n));
 }
-function changed() { st.dirty = true; st.tbl = null; }
+function changed() { st.dirty = true; st.tbl = null; st.rule = null; }
 
 // ───────── 탭 ─────────
 $$('nav button').forEach(b => b.onclick = () => showTab(b.dataset.t));
@@ -63,6 +63,7 @@ function showTab(t) {
   $$('.tab').forEach(s => s.classList.toggle('on', s.id === 't-' + t));
   if (t === 'res') refreshRes();
   if (t === 'sim') fillSimSel();
+  if (t === 'rule') initRule();
 }
 
 // ───────── ① 불러오기 ─────────
@@ -131,6 +132,7 @@ async function pickF(i) {
   $('#eName').value = f.name; $('#eExpr').value = f.expr; $('#eLim').value = f.limit || '';
   $('#eCuts').value = f.tiers ? f.tiers.cuts.join(',') : ''; $('#eCnts').value = f.tiers ? f.tiers.counts.join(',') : '';
   $('#eFix').value = Object.entries(f.fixed || {}).map(([k, v]) => k + '=' + v).join(', ');
+  $('#eEnd').value = Object.entries(f.end_fix || {}).map(([k, v]) => k + '=' + v).join(', ');
   $('#eMsg').textContent = ''; await syncBuilder();
 }
 async function syncBuilder() {
@@ -170,6 +172,11 @@ function readEditor() {
     const m = p.match(/^(.+?)\s*=\s*([\d.]+)$/); if (!m) throw new Error('고정 시간 형식: 항목=분 (예: 출고준비=40)'); fx[m[1]] = +m[2];
   }
   if (Object.keys(fx).length) f.fixed = fx;
+  const ef = {};
+  for (const p of $('#eEnd').value.split(',').map(s => s.trim()).filter(Boolean)) {
+    const m = p.match(/^(정리|편승정리|입고정리)\s*=\s*([\d.]+)$/); if (!m) throw new Error('종료 정리시간 형식: 정리=15, 편승정리=15, 입고정리=20'); ef[m[1]] = +m[2];
+  }
+  if (Object.keys(ef).length) f.end_fix = ef;
   return f;
 }
 async function saveF(nf, msg) {
@@ -317,3 +324,65 @@ async function runSim() {
     `<tr><td class="l">구속시간</td><td>-</td><td>${hm(r.bound0)}</td><td>${hm(r.bound1)}</td><td colspan="4"></td></tr>`;
 }
 $('#sRun').onclick = runSim;
+
+// ───────── ⑤ 근무기준 점검 (2026.12.9 합의) ─────────
+const toMin = t => { const m = String(t).trim().match(/^(\d{1,2}):?(\d{2})?$/); return m ? +m[1] * 60 + +(m[2] || 0) : NaN; };
+async function initRule() {
+  if (st.homeAuto && st.homeSrc === st.info.src) return;
+  st.homeAuto = await api('rule_homes'); st.homeSrc = st.info.src;
+  const saved = store.get('cd_homes', {});
+  st.homes = Object.fromEntries(Object.entries(st.homeAuto).map(([o, v]) => [o, saved[o] ?? v.join(', ')]));
+  renderHomes();
+}
+function renderHomes() {
+  $('#homeT').innerHTML = '<tr><th class="l">소속</th><th class="l">소재지 역</th><th class="l">자동 추정</th></tr>' +
+    Object.entries(st.homes).map(([o, v]) => `<tr><td class="l">${esc(o)}</td><td class="l"><input type="text" data-o="${esc(o)}" value="${esc(v)}" style="width:260px"></td><td class="l hint">${esc(st.homeAuto[o].join(', ') || '-')}</td></tr>`).join('');
+  $$('#homeT input').forEach(e => e.oninput = () => { st.homes[e.dataset.o] = e.value; const sv = store.get('cd_homes', {}); sv[e.dataset.o] = e.value; store.set('cd_homes', sv); });
+}
+$('#rAuto').onclick = () => { store.set('cd_homes', {}); st.homes = Object.fromEntries(Object.entries(st.homeAuto).map(([o, v]) => [o, v.join(', ')])); renderHomes(); };
+$('#rRun').onclick = async () => {
+  const w0 = toMin($('#rW0').value), w1 = toMin($('#rW1').value), need = toMin($('#rNeed').value);
+  if ([w0, w1, need].some(isNaN)) return alert('시간은 23:00 처럼 입력하세요.');
+  const homes = Object.fromEntries(Object.entries(st.homes).map(([o, v]) => [o, v.split(',').map(x => x.trim()).filter(Boolean)]));
+  st.rule = await busy('근무기준 점검 중…', () => api('rule_run', [JSON.stringify(homes), w0, w1, need]));
+  $('#rRes').hidden = false; $('#rXls').disabled = false;
+  const c = st.rule.counts; const sum = k => c.reduce((a, x) => a + x[k], 0);
+  $('#rCnt').innerHTML = '<tr><th>소속</th><th>야간 승무사업(대상)</th><th>휴양 미달</th><th>종료 입고정리</th></tr>' +
+    c.map(x => `<tr><td>${esc(x.office)}</td><td>${x.target}</td><td class="${x.bad ? 'over' : ''}">${x.bad}</td><td>${x.end_in}</td></tr>`).join('') +
+    `<tr class="g2"><td>전체</td><td>${sum('target')}</td><td class="${sum('bad') ? 'over' : ''}">${sum('bad')}</td><td>${sum('end_in')}</td></tr>`;
+  fillSel('#rOff', ['전체 소속', ...st.info.offices], true); renderRule();
+};
+$$('#rtabs2 button').forEach(b => b.onclick = () => { $$('#rtabs2 button').forEach(x => x.classList.toggle('on', x === b)); renderRule(); });
+$('#rOff').onchange = renderRule;
+function renderRule() {
+  if (!st.rule) return;
+  const v = $('#rtabs2 button.on').dataset.v, off = $('#rOff').value, okO = r => off === '전체 소속' || r.office === off;
+  if (v === 'end') {
+    const rows = st.rule.end.filter(r => r.cat === '입고정리' && okO(r));
+    $('#rT').innerHTML = '<tr><th>소속</th><th>승무구분</th><th>운용일</th><th>다이아</th></tr>' +
+      rows.map(r => `<tr class="click" data-k="${esc(r.office + '\t' + r.id)}"><td>${esc(r.office)}</td><td>${esc(r.crew)}</td><td>${esc(r.days)}</td><td>${esc(r.id)}</td></tr>`).join('');
+  } else {
+    let rows = st.rule.night.filter(r => okO(r) && (v === 'all' || r.status === '미달'));
+    rows = rows.slice().sort((a, b) => a.office.localeCompare(b.office) || (a.rest ?? 1e9) - (b.rest ?? 1e9));
+    $('#rT').innerHTML = '<tr><th>소속</th><th>승무구분</th><th>운용일</th><th>다이아</th><th>판정</th><th>연속 휴양</th><th>휴양 시작</th><th>휴양 끝</th><th>해당 열차</th><th class="l">비고</th></tr>' +
+      rows.map(r => `<tr class="click" data-k="${esc(r.office + '\t' + r.id)}"><td>${esc(r.office)}</td><td>${esc(r.crew)}</td><td>${esc(r.days)}</td><td>${esc(r.id)}</td><td class="${r.status === '미달' ? 'over' : ''}">${r.status}</td><td>${hm(r.rest)}</td><td>${hm(r.s)}</td><td>${hm(r.e)}</td><td>${esc(r.trains)}</td><td class="l hint">${esc(r.note)}</td></tr>`).join('');
+  }
+  if ($('#rT').rows.length < 2) $('#rT').innerHTML += '<tr><td colspan="10">해당 다이아가 없습니다</td></tr>';
+  $$('#rT tr.click').forEach(tr => tr.onclick = () => showDetail(tr.dataset.k));
+}
+$('#rXls').onclick = async () => {
+  const d = await busy('엑셀 파일 만드는 중…', () => api('rule_export', ['/data/rule.xlsx'], { readBack: '/data/rule.xlsx' }));
+  download(new Blob([d.bytes]), '근무기준점검_자소속야간휴양_입고정리.xlsx');
+};
+dropZone($('#dropU'), $('#fU'), async files => {
+  const f = files.find(x => /\.xlsx$/i.test(x.name)); if (!f) return alert('엑셀(.xlsx) 파일을 골라 주세요.');
+  if (!st.rule) return alert('먼저 위에서 [점검 실행]을 누르세요.');
+  const fb = await toBuf(f);
+  const c = await busy('조합 자료와 대조 중…', () => api('rule_compare', [fb.path], { files: [fb] }));
+  const tbl = (rows, title, hasWhy) => `<h3>${title}</h3><div class="tw" style="max-height:none"><table><tr><th>소속</th><th>조합 자료</th><th>프로그램</th><th>일치</th><th class="l">조합에만 있음</th><th class="l">프로그램에만 있음</th><th class="l">우리 자료에 없는 다이아</th></tr>` +
+    rows.map(r => `<tr><td>${esc(r.office)}</td><td>${r.union}</td><td>${r.prog}</td><td>${r.both}</td><td class="l">${r.u_only.map(x => `<span title="${esc(x.why)}">${esc(x.id)}${hasWhy && x.why ? ' <small class="hint">(' + esc(x.why) + ')</small>' : ''}</span>`).join(', ') || '-'}</td><td class="l">${r.p_only.map(esc).join(', ') || '-'}</td><td class="l hint">${r.missing.map(esc).join(', ') || '-'}</td></tr>`).join('') + '</table></div>';
+  $('#uRes').innerHTML = tbl(c.night, '① 자소속 야간 휴양 5시간 미만', true) + tbl(c.end, '② 종료 시 입고정리', false) +
+    (c.diffs.length ? '<p class="over">휴양시간이 다른 다이아: ' + c.diffs.map(x => `${esc(x.office)} ${esc(x.id)} (조합 ${hm(x.union)} / 프로그램 ${hm(x.prog)})`).join(', ') + '</p>' : '<p class="hint">양쪽에 모두 있는 다이아의 휴양시간은 모두 같습니다.</p>') +
+    (c.others.length ? `<p class="hint">불러온 엑셀에 없는 소속(비교 불가): ${c.others.map(esc).join(', ')}</p>` : '') +
+    '<p class="hint">"우리 자료에 없는 다이아"는 조합 자료와 승무다이아 엑셀의 기준 날짜가 달라 생길 수 있습니다.</p>';
+});

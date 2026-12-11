@@ -1,9 +1,9 @@
 // 계산 전용 작업자: 화면이 멈추지 않도록 파이썬(Pyodide)을 별도 스레드에서 실행한다.
 importScripts('pyodide/pyodide.js');
-const PY = ['webstubs.py', 'excel_rate_analyzer.py', 'schedule_pdf.py', 'pdf_dia.py', 'webapi.py'];
+const PY = ['webstubs.py', 'excel_rate_analyzer.py', 'schedule_pdf.py', 'pdf_dia.py', 'webapi.py', 'rules2026.py'];
 const WHEELS = ['et_xmlfile-2.0.0-py3-none-any.whl', 'openpyxl-3.1.5-py2.py3-none-any.whl',
   'charset_normalizer-3.5.3-py3-none-any.whl', 'pdfminer_six-20260107-py3-none-any.whl', 'pdfplumber-0.11.11-py3-none-any.whl'];
-const V = '?v=2';
+const V = '?v=3';
 let py = null;
 const say = (t, p) => postMessage({ kind: 'progress', text: t, pct: p });
 

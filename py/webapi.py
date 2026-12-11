@@ -102,14 +102,14 @@ def table():
     """다이아별 표 데이터(전체, 체크 해제 포함). 화면에서 필터·정렬."""
     names = set(S['cats']) | set(an.SPECIALS); plan = []
     for f in S['formulas']:
-        try: plan.append((an.compile_expr(f['expr'], names), f.get('fixed'), f.get('tiers')))
+        try: plan.append((an.compile_expr(f['expr'], names), f.get('fixed'), f.get('tiers'), f.get('end_fix')))
         except Exception: plan.append(None)
     rows = []
     for d in S['all']:
         vals = []
         for pl in plan:
             if pl is None: vals.append(None); continue
-            tree, fx, ti = pl; vals.append(an.eval_expr(tree, an.dia_vars(d, fx, ti)))
+            tree, fx, ti, ef = pl; vals.append(an.eval_expr(tree, an.dia_vars(d, fx, ti, ef)))
         rows.append({'k': _key(d), 'on': _key(d) not in S['ex'], 'office': d['office'], 'id': d['id'], 'crew': d['crew'],
                      'days': an.days_text(d.get('days')), 'a0': d['a0'] % 1440, 'a1': d['a1'] % 1440, 'bound': d['bound'], 'biz': d['biz'],
                      'mins': [d['mins'].get(c, 0) for c in S['cats']], 'vals': vals,
@@ -191,3 +191,36 @@ def info_j(): return _j(info())
 
 
 def base_cats(): return _j(list(an.BASE_CATS))
+
+
+# ---------------- 2026.12.9 합의 근무기준 점검 ----------------
+def rule_homes():
+    import rules2026 as R
+    return _j(R.home_suggest(S['all']))
+
+
+def rule_run(homes_json, w0=1380, w1=300, need=300):
+    import rules2026 as R
+    homes = json.loads(homes_json); night, endc = R.run(_act(), homes, int(w0), int(w1), int(need))
+    S['rule'] = (night, endc)
+    cnt = {}
+    for r in night:
+        c = cnt.setdefault(r['office'], {'office': r['office'], 'target': 0, 'bad': 0, 'end_in': 0})
+        c['target'] += 1; c['bad'] += r['status'] == '미달'
+    for r in endc:
+        if r['cat'] == '입고정리': cnt.setdefault(r['office'], {'office': r['office'], 'target': 0, 'bad': 0, 'end_in': 0})['end_in'] += 1
+    return _j({'night': night, 'end': endc, 'counts': list(cnt.values())})
+
+
+def rule_compare(path):
+    import rules2026 as R
+    if not S.get('rule'): raise ValueError('먼저 [점검 실행]을 누르세요.')
+    U = R.read_union(path)
+    if not U['night'] and not U['end']: raise ValueError('조합 자료 양식(사업소·승무사업 열)을 찾지 못했습니다.')
+    return _j(R.compare(_act(), *S['rule'], U))
+
+
+def rule_export(path):
+    import rules2026 as R
+    if not S.get('rule'): raise ValueError('먼저 [점검 실행]을 누르세요.')
+    R.export(path, *S['rule']); return _j({'ok': True})

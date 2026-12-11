@@ -86,6 +86,7 @@ tr.peak td{background:#fff2cc}
   <button data-t="calc">② 계산식 설정</button>
   <button data-t="res" disabled>③ 분석 결과</button>
   <button data-t="sim" disabled>④ 시뮬레이션</button>
+  <button data-t="rule" disabled>⑤ 근무기준 점검</button>
 </nav>
 <main>
 <!-- ① 불러오기 -->
@@ -152,7 +153,8 @@ tr.peak td{background:#fff2cc}
       <details><summary class="hint">고급 설정 (출고횟수 구간·고정 시간)</summary>
         <div class="field"><span>출고횟수 구간 <small class="hint">출고준비 분이 경계 이하일 때의 횟수</small></span>
           <div class="row">경계(분) <input type="text" id="eCuts" placeholder="50,90" style="width:110px"> → 횟수 <input type="text" id="eCnts" placeholder="1,2,3" style="width:110px"></div></div>
-        <div class="field"><span>고정 시간 <small class="hint">예) 출고준비=40, 입고정리=20 (있는 다이아만 대체)</small></span><input type="text" id="eFix"></div>
+        <div class="field"><span>고정 시간 <small class="hint">예) 출고준비=40 (그 항목이 있는 다이아는 모두 이 시간으로 대체)</small></span><input type="text" id="eFix"></div>
+        <div class="field"><span>종료 정리시간 <small class="hint">다이아 끝의 정리만 대체 — 예) 정리=15, 편승정리=15, 입고정리=20 (12.9 합의)</small></span><input type="text" id="eEnd"></div>
       </details>
       <div class="row" style="margin-top:10px"><button class="btn" id="eApply">적용</button><span class="msg" id="eMsg"></span></div>
     </div>
@@ -198,8 +200,39 @@ tr.peak td{background:#fff2cc}
 </section>
 </main>
 
+<!-- ⑤ 근무기준 점검 -->
+<section class="tab" id="t-rule">
+  <div class="card">
+    <h2>2026.12.9 근무기준 합의(잠정) 점검</h2>
+    <p class="hint">① 자소속(승무사업소 소재지)에 <b>23~05시</b> 도착·출발하는 운전이 있는 다이아 → 그 시간대 자소속의 <b>연속 휴양(휴게+승계, 준비·정리 제외)</b>이 기준 이상인지 확인합니다.<br>
+    ② 다이아 끝(비상 대기 제외)이 <b>입고정리</b>로 끝나는 다이아를 찾습니다 (종료 정리 15분 + 입고 5분 추가 대상).<br>
+    승무율·구속율 변화는 ② 계산식 설정 → 「기본 제공 계산식 모음」의 <b>12.9 합의</b> 계산식으로 확인하세요.</p>
+    <div class="row" style="margin:8px 0">야간 시간대 <input type="text" id="rW0" value="23:00" style="width:70px"> ~ <input type="text" id="rW1" value="05:00" style="width:70px">
+      &nbsp; 필요 연속 휴양 <input type="text" id="rNeed" value="5:00" style="width:70px"></div>
+    <details open><summary><b>소속별 소재지 역</b> <span class="hint">(자동 추정 — 틀리면 고쳐 주세요. 여러 역은 쉼표로)</span></summary>
+      <div class="tw" style="max-height:300px;margin-top:6px"><table id="homeT"></table></div>
+      <div class="row" style="margin-top:6px"><button class="btn sub sm" id="rAuto">자동 추정값으로 되돌리기</button></div>
+    </details>
+    <div class="row" style="margin-top:12px"><button class="btn" id="rRun">점검 실행</button><button class="btn sub" id="rXls" disabled>📥 엑셀로 저장 (조합 양식)</button></div>
+  </div>
+  <div class="card" id="rRes" hidden>
+    <h2>점검 결과</h2>
+    <div class="tw" style="max-height:none;margin-bottom:12px"><table id="rCnt"></table></div>
+    <div class="sub-tabs" id="rtabs2"><button data-v="bad" class="on">야간 휴양 미달</button><button data-v="all">야간 대상 전체</button><button data-v="end">종료 입고정리</button></div>
+    <div class="row" style="margin-bottom:8px"><select id="rOff"></select></div>
+    <div class="tw"><table id="rT"></table></div>
+  </div>
+  <div class="card">
+    <h2>조합 자료와 대조 <span class="pill">선택</span></h2>
+    <p class="hint">조합 자료 엑셀(예: 「조합자료_자소속 휴양시간 5시간 미만 및 종료 입고정리」)을 넣으면 프로그램 결과와 다이아 단위로 비교합니다. 먼저 [점검 실행]을 누르세요.</p>
+    <div class="drop" id="dropU"><b>조합 자료 엑셀을 고르거나 끌어다 놓으세요</b></div>
+    <input type="file" id="fU" accept=".xlsx" hidden>
+    <div id="uRes"></div>
+  </div>
+</section>
+
 <div id="modal"><div class="box"><div class="row" style="justify-content:space-between"><h2 id="mT" style="margin:0"></h2><button class="btn sub sm" id="mX">닫기</button></div><div id="mB"></div></div></div>
 <div id="loading"><div class="spin"></div><div id="ldT">계산 엔진 준비 중…</div><div class="bar"><i id="ldB"></i></div><div class="hint">인터넷 속도에 따라 처음 한 번은 10~30초 걸릴 수 있습니다</div></div>
-<script src="app.js?v=2"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
