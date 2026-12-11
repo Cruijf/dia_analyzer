@@ -206,9 +206,11 @@ tr.peak td{background:#fff2cc}
     <h2>2026.12.9 근무기준 합의(잠정) 점검</h2>
     <p class="hint">① 자소속(승무사업소 소재지)에 <b>23~05시</b> 도착·출발하는 운전이 있는 다이아 → 그 시간대 자소속의 <b>연속 휴양(휴게+승계, 준비·정리 제외)</b>이 기준 이상인지 확인합니다.<br>
     ② 다이아 끝(비상 대기 제외)이 <b>입고정리</b>로 끝나는 다이아를 찾습니다 (종료 정리 15분 + 입고 5분 추가 대상).<br>
+    ※ 입환기 다이아는 제외(2018 근무기준), 전동열차 다이아는 보유하지 않아 일반 기준으로 계산합니다.<br>
     승무율·구속율 변화는 ② 계산식 설정 → 「기본 제공 계산식 모음」의 <b>12.9 합의</b> 계산식으로 확인하세요.</p>
     <div class="row" style="margin:8px 0">야간 시간대 <input type="text" id="rW0" value="23:00" style="width:70px"> ~ <input type="text" id="rW1" value="05:00" style="width:70px">
-      &nbsp; 필요 연속 휴양 <input type="text" id="rNeed" value="5:00" style="width:70px"></div>
+      &nbsp; 필요 연속 휴양 <input type="text" id="rNeed" value="5:00" style="width:70px">
+      &nbsp; <label title="입환이 있고 실제 열차(숫자 열차번호) 운전 없이 단행·회송만 운전하는 다이아"><input type="checkbox" id="rShunt" checked> 입환기 다이아 제외 (2018 근무기준)</label></div>
     <details open><summary><b>소속별 소재지 역</b> <span class="hint">(자동 추정 — 틀리면 고쳐 주세요. 여러 역은 쉼표로)</span></summary>
       <div class="tw" style="max-height:300px;margin-top:6px"><table id="homeT"></table></div>
       <div class="row" style="margin-top:6px"><button class="btn sub sm" id="rAuto">자동 추정값으로 되돌리기</button></div>
@@ -233,6 +235,6 @@ tr.peak td{background:#fff2cc}
 
 <div id="modal"><div class="box"><div class="row" style="justify-content:space-between"><h2 id="mT" style="margin:0"></h2><button class="btn sub sm" id="mX">닫기</button></div><div id="mB"></div></div></div>
 <div id="loading"><div class="spin"></div><div id="ldT">계산 엔진 준비 중…</div><div class="bar"><i id="ldB"></i></div><div class="hint">인터넷 속도에 따라 처음 한 번은 10~30초 걸릴 수 있습니다</div></div>
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

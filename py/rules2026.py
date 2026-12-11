@@ -28,17 +28,13 @@ def spans(d):
 
 
 def home_suggest(dias):
-    """소속별 소재지 역 추정: 출고운전 다음 운전의 출발역 · 입고운전 직전 운전의 도착역"""
+    """소속별 소재지 역 추정: 다이아가 시작하는 역(첫 역)과 끝나는 역(마지막 역) 중 많이 나오는 역"""
     by = collections.defaultdict(collections.Counter)
     for d in dias:
-        sp = spans(d); c = by[d['office']]
-        for i, (x, _s, _e) in enumerate(sp):
-            if x['cat'] == '출고운전':
-                y = next((y for y, _a, _b in sp[i + 1:] if y['from']), None)
-                if y: c[y['from']] += 1
-            elif x['cat'] == '입고운전':
-                y = next((y for y, _a, _b in reversed(sp[:i]) if y['to']), None)
-                if y: c[y['to']] += 1
+        rows = [x for x in d['rows'] if x['from'] or x['to']]
+        if not rows: continue
+        c = by[d['office']]
+        c[rows[0]['from'] or rows[0]['to']] += 1; c[rows[-1]['to'] or rows[-1]['from']] += 1
     out = {}
     for o in dict.fromkeys(d['office'] for d in dias):
         c = by[o]
@@ -46,16 +42,27 @@ def home_suggest(dias):
     return out
 
 
+def is_shunter(d):
+    """입환기 다이아: 입환이 있고, 운전 구간이 모두 단행·회송(영문 접두 열차번호)뿐 — 실제 열차(숫자 열차번호) 운전 없음
+    (2018 동력차승무원 근무기준: 야간 휴양 규정에서 입환기 제외)"""
+    rows = d['rows']
+    if not any(x['cat'] == '입환' for x in rows): return False
+    return not any(x['cat'] == '운전' and re.fullmatch(r'\d+', str(x['train'] or '').strip()) for x in rows)
+
+
 def _in(t, w0, w1):
     m = t % 1440
     return (w0 <= m < w1) if w0 < w1 else (m >= w0 or m < w1)
 
 
-def night_rest(d, homes, w0=23 * 60, w1=5 * 60, need=300, trig=('운전',)):
+def night_rest(d, homes, w0=23 * 60, w1=5 * 60, need=300, trig=('운전',), excl_shunt=True):
     """→ None(대상 아님) 또는 dict(status, rest, s, e, trains, note)"""
     homes = set(homes); sp = spans(d)
     hits = [x for x, s, e in sp if x['cat'] in trig and ((x['to'] in homes and _in(e, w0, w1)) or (x['from'] in homes and _in(s, w0, w1)))]
     if not hits: return None
+    if excl_shunt and is_shunter(d):
+        return {'status': '제외', 'rest': None, 's': None, 'e': None, 'trains': ' '.join(dict.fromkeys(str(x['train']) for x in hits if x['train'])),
+                'note': '입환기 다이아(입환·단행/회송만 운전) — 2018 근무기준에 따라 제외'}
     blocks, i = [], 0
     while i < len(sp):
         if sp[i][0]['cat'] not in REST: i += 1; continue
@@ -81,10 +88,10 @@ def end_clean(d):
     return rows[-1]['cat'] if rows and rows[-1]['cat'] in CLEAN else None
 
 
-def run(dias, homes, w0=23 * 60, w1=5 * 60, need=300):
+def run(dias, homes, w0=23 * 60, w1=5 * 60, need=300, excl_shunt=True):
     night, endc = [], []
     for d in dias:
-        r = night_rest(d, homes.get(d['office'], []), w0, w1, need)
+        r = night_rest(d, homes.get(d['office'], []), w0, w1, need, excl_shunt=excl_shunt)
         if r: night.append({'office': d['office'], 'id': str(d['id']), 'crew': d['crew'], 'days': an.days_text(d.get('days')), **r})
         c = end_clean(d)
         if c: endc.append({'office': d['office'], 'id': str(d['id']), 'crew': d['crew'], 'days': an.days_text(d.get('days')), 'cat': c})
@@ -148,6 +155,7 @@ def compare(dias, night, endc, U):
 def _why(k, allr, label):
     if label != 'night': return ''
     r = allr.get(k)
+    if r and r['status'] == '제외': return r['note']
     if not r: return '프로그램 기준 대상 아님(자소속 23~05시 운전 도착·출발 없음 — 소재지 역 설정 확인)'
     if r['status'] == '양호': return f"프로그램 휴양 {an.fmt(r['rest'])} (5시간 이상)"
     return r['note']

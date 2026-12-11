@@ -9,7 +9,7 @@ const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ? 
 const XCREW_DIA_URL = 'https://xcrew.korail.com/extrCrewMg/extrCrewDiaList.do';
 
 // ───────── 계산 엔진(작업자) ─────────
-const W = new Worker('worker.js?v=3');
+const W = new Worker('worker.js?v=4');
 let seq = 0; const wait = {};
 W.onmessage = ({ data }) => {
   if (data.kind === 'progress') { $('#ldT').textContent = data.text; $('#ldB').style.width = data.pct + '%'; }
@@ -344,12 +344,13 @@ $('#rRun').onclick = async () => {
   const w0 = toMin($('#rW0').value), w1 = toMin($('#rW1').value), need = toMin($('#rNeed').value);
   if ([w0, w1, need].some(isNaN)) return alert('시간은 23:00 처럼 입력하세요.');
   const homes = Object.fromEntries(Object.entries(st.homes).map(([o, v]) => [o, v.split(',').map(x => x.trim()).filter(Boolean)]));
-  st.rule = await busy('근무기준 점검 중…', () => api('rule_run', [JSON.stringify(homes), w0, w1, need]));
+  st.rule = await busy('근무기준 점검 중…', () => api('rule_run', [JSON.stringify(homes), w0, w1, need, $('#rShunt').checked]));
   $('#rRes').hidden = false; $('#rXls').disabled = false;
   const c = st.rule.counts; const sum = k => c.reduce((a, x) => a + x[k], 0);
-  $('#rCnt').innerHTML = '<tr><th>소속</th><th>야간 승무사업(대상)</th><th>휴양 미달</th><th>종료 입고정리</th></tr>' +
-    c.map(x => `<tr><td>${esc(x.office)}</td><td>${x.target}</td><td class="${x.bad ? 'over' : ''}">${x.bad}</td><td>${x.end_in}</td></tr>`).join('') +
-    `<tr class="g2"><td>전체</td><td>${sum('target')}</td><td class="${sum('bad') ? 'over' : ''}">${sum('bad')}</td><td>${sum('end_in')}</td></tr>`;
+  c.forEach(x => x.excl = x.excl || 0);
+  $('#rCnt').innerHTML = '<tr><th>소속</th><th>야간 승무사업(대상)</th><th>휴양 미달</th><th>입환기 제외</th><th>종료 입고정리</th></tr>' +
+    c.map(x => `<tr><td>${esc(x.office)}</td><td>${x.target}</td><td class="${x.bad ? 'over' : ''}">${x.bad}</td><td>${x.excl}</td><td>${x.end_in}</td></tr>`).join('') +
+    `<tr class="g2"><td>전체</td><td>${sum('target')}</td><td class="${sum('bad') ? 'over' : ''}">${sum('bad')}</td><td>${sum('excl')}</td><td>${sum('end_in')}</td></tr>`;
   fillSel('#rOff', ['전체 소속', ...st.info.offices], true); renderRule();
 };
 $$('#rtabs2 button').forEach(b => b.onclick = () => { $$('#rtabs2 button').forEach(x => x.classList.toggle('on', x === b)); renderRule(); });

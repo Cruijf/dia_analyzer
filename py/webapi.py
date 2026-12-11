@@ -199,13 +199,14 @@ def rule_homes():
     return _j(R.home_suggest(S['all']))
 
 
-def rule_run(homes_json, w0=1380, w1=300, need=300):
+def rule_run(homes_json, w0=1380, w1=300, need=300, excl_shunt=True):
     import rules2026 as R
-    homes = json.loads(homes_json); night, endc = R.run(_act(), homes, int(w0), int(w1), int(need))
+    homes = json.loads(homes_json); night, endc = R.run(_act(), homes, int(w0), int(w1), int(need), bool(excl_shunt))
     S['rule'] = (night, endc)
     cnt = {}
     for r in night:
         c = cnt.setdefault(r['office'], {'office': r['office'], 'target': 0, 'bad': 0, 'end_in': 0})
+        if r['status'] == '제외': c['excl'] = c.get('excl', 0) + 1; continue
         c['target'] += 1; c['bad'] += r['status'] == '미달'
     for r in endc:
         if r['cat'] == '입고정리': cnt.setdefault(r['office'], {'office': r['office'], 'target': 0, 'bad': 0, 'end_in': 0})['end_in'] += 1
