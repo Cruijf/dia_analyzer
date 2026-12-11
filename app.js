@@ -9,7 +9,7 @@ const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ? 
 const XCREW_DIA_URL = 'https://xcrew.korail.com/extrCrewMg/extrCrewDiaList.do';
 
 // ───────── 계산 엔진(작업자) ─────────
-const W = new Worker('worker.js?v=4');
+const W = new Worker('worker.js?v=5');
 let seq = 0; const wait = {};
 W.onmessage = ({ data }) => {
   if (data.kind === 'progress') { $('#ldT').textContent = data.text; $('#ldB').style.width = data.pct + '%'; }
@@ -267,7 +267,7 @@ function pushEx() {
 async function showDetail(k) {
   const d = await api('detail', [k]);
   $('#mT').textContent = `${d.office} ${d.id} (${d.crew}${d.days ? ' · ' + d.days : ''})`;
-  $('#mB').innerHTML = (d.pdf ? '<p class="hint">PDF에서 읽은 다이아는 항목별 합계만 있습니다.</p>' : '') +
+  $('#mB').innerHTML = (d.pdf || d.stats ? `<p class="hint">${d.pdf ? 'PDF' : '통계 엑셀'}에서 읽은 다이아는 항목별 합계만 있습니다.</p>` : '') +
     (d.rows.length ? '<div class="tw"><table><tr><th>순번</th><th>구분</th><th>열차</th><th>출발역</th><th>도착역</th><th>출발</th><th>도착</th><th>시간</th></tr>' +
       d.rows.map(r => `<tr><td>${esc(r.no)}</td><td>${esc(r.cat)}</td><td>${esc(r.train)}</td><td>${esc(r.from)}</td><td>${esc(r.to)}</td><td>${r.s}</td><td>${r.e}</td><td>${r.dur}</td></tr>`).join('') + '</table></div>' : '') +
     '<p><b>항목별 합계</b> ' + Object.entries(d.mins).map(([c, v]) => `<span class="pill">${esc(c)} ${hm(v)}</span>`).join(' ') + '</p>';
@@ -341,6 +341,7 @@ function renderHomes() {
 }
 $('#rAuto').onclick = () => { store.set('cd_homes', {}); st.homes = Object.fromEntries(Object.entries(st.homeAuto).map(([o, v]) => [o, v.join(', ')])); renderHomes(); };
 $('#rRun').onclick = async () => {
+  if (st.info.stats_only) return alert('통계 엑셀(분류별 합계표)에는 구간별 시각이 없어 근무기준 점검을 할 수 없습니다.\n승무다이아 원본 엑셀(다이아별 구간 목록)을 불러오세요.');
   const w0 = toMin($('#rW0').value), w1 = toMin($('#rW1').value), need = toMin($('#rNeed').value);
   if ([w0, w1, need].some(isNaN)) return alert('시간은 23:00 처럼 입력하세요.');
   const homes = Object.fromEntries(Object.entries(st.homes).map(([o, v]) => [o, v.split(',').map(x => x.trim()).filter(Boolean)]));

@@ -1133,3 +1133,64 @@ def pdf_report_text(reps):
         if r['pdf_only']: out.append("   · PDF에만 있음: " + ', '.join(r['pdf_only'][:10]))
         if r['xr_only']: out.append("   · 크롤링에만 있음: " + ', '.join(r['xr_only'][:10]))
     return '\n'.join(out)
+
+
+# ---------------- 통계 양식 (다이아별 분류시간 합계표: '■ 다이아별 상세') ----------------
+def _dur_min(v):
+    if v is None or v == '': return 0
+    if isinstance(v, datetime.timedelta): return round(v.total_seconds() / 60)
+    if isinstance(v, datetime.time): return v.hour * 60 + v.minute
+    if isinstance(v, (int, float)): return round(v * 1440) if 0 <= v < 2 and not float(v).is_integer() else round(v)
+    m = re.match(r'^\s*(\d+):(\d{2})', str(v))
+    return int(m[1]) * 60 + int(m[2]) if m else 0
+
+
+def is_stats_workbook(path):
+    wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
+    try:
+        for ws in wb.worksheets:
+            for r in ws.iter_rows(max_col=3, values_only=True):
+                if r and isinstance(r[0], str) and '다이아별 상세' in r[0]: return True
+        return False
+    finally: wb.close()
+
+
+def parse_stats_workbook(path, log=print):
+    """분류별 시간 합계(구속시간·사업시간 포함)만 있는 통계 엑셀 → 다이아 (시각 정보 없음)"""
+    wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
+    out, extra, seen = [], [], set()
+    for ws in wb.worksheets:
+        rows = [tuple(r) for r in ws.iter_rows(values_only=True)]
+        hi = next((i for i, r in enumerate(rows) if r and r[0] == '다이아번호' and '구속시간' in r), None)
+        if hi is None: continue
+        h = {str(v).split('\n')[0].strip(): j for j, v in enumerate(rows[hi]) if v not in (None, '')}
+        ci0, ci1 = h.get('요일', 3) + 1, h['구속시간']
+        cats = [str(rows[hi][j]).strip() for j in range(ci0, ci1) if rows[hi][j]]
+        for c in cats:
+            if c not in BASE_CATS and c not in extra: extra.append(c)
+        biz_j = next((j for k, j in h.items() if k.startswith('사업시간') and '감축' not in k and '(' not in k), None)
+        for r in rows[hi + 1:]:
+            if not r or r[0] is None: continue
+            a = str(r[0]).strip()
+            if a.startswith('[') : continue
+            if a.startswith('■') or a.startswith('※'): break
+            if not isinstance(r[ci1], (datetime.timedelta, int, float, datetime.time)): continue
+            key = (ws.title, a)
+            if key in seen: continue
+            seen.add(key)
+            m = {c: 0 for c in BASE_CATS + extra}
+            for j in range(ci0, ci1):
+                if rows[hi][j]: m[str(rows[hi][j]).strip()] = _dur_min(r[j])
+            bound = _dur_min(r[ci1]); biz = _dur_min(r[biz_j]) if biz_j is not None else bound - m.get('휴게', 0)
+            notes = '통계 양식(시각 없음)'
+            if bound - m.get('휴게', 0) != biz: notes += f' 사업시간차{biz - bound + m.get("휴게", 0):+d}분'
+            cw = str(r[h['승무구분']]).strip() if '승무구분' in h and r[h['승무구분']] else ''
+            out.append({'office': ws.title, 'id': a, 'crew': cw, 'rows': [], 'days': parse_days(r[h['요일']]) if '요일' in h else None,
+                        'pattern': str(r[h['운용']] or '').strip() if '운용' in h else '', 'term': '', 'site': {}, 'src': '통계',
+                        'mins': m, 'night': {c: 0 for c in BASE_CATS + extra + ['공백']}, 'night_rows': [], 'a0': 0, 'a1': bound,
+                        'n_tail': 0, 'n_head': 0, 'rest_night': 0, 'rest_full': 0, 'rest_night_e': 0, 'rest_full_e': 0,
+                        'stype': '', 'etype': '', 'start': 0, 'end': bound % 1440, 'bound': bound, 'biz': biz, 'notes': notes})
+    wb.close()
+    offs = len({d['office'] for d in out})
+    log(f"통계 양식: 소속 {offs}개 · 다이아 {len(out)}개 (분류별 시간 합계만 있어 시각별 점검·종료 정리 변경은 적용 안 됨)")
+    return out, BASE_CATS + extra

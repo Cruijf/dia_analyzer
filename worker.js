@@ -3,7 +3,7 @@ importScripts('pyodide/pyodide.js');
 const PY = ['webstubs.py', 'excel_rate_analyzer.py', 'schedule_pdf.py', 'pdf_dia.py', 'webapi.py', 'rules2026.py'];
 const WHEELS = ['et_xmlfile-2.0.0-py3-none-any.whl', 'openpyxl-3.1.5-py2.py3-none-any.whl',
   'charset_normalizer-3.5.3-py3-none-any.whl', 'pdfminer_six-20260107-py3-none-any.whl', 'pdfplumber-0.11.11-py3-none-any.whl'];
-const V = '?v=4';
+const V = '?v=5';
 let py = null;
 const say = (t, p) => postMessage({ kind: 'progress', text: t, pct: p });
 

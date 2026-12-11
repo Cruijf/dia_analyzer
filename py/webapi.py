@@ -31,15 +31,17 @@ def info():
     crews = [c for c in an.CREW_ORDER if any(d['crew'] == c for d in S['all'])] + sorted({d['crew'] for d in S['all']} - set(an.CREW_ORDER))
     return {'n': len(S['all']), 'act': len(_act()), 'offices': offs, 'crews': crews, 'cats': S['cats'], 'src': S['src'],
             'has_days': sum(1 for d in S['all'] if d.get('days')), 'specials': an.SPECIALS,
-            'pdf_only': bool(S['all']) and all(d.get('src') == 'PDF' for d in S['all'])}
+            'pdf_only': bool(S['all']) and all(d.get('src') == 'PDF' for d in S['all']),
+            'stats_only': bool(S['all']) and all(d.get('src') == '통계' for d in S['all'])}
 
 
 def load_xlsx(path, name):
     logs = []
-    dias, cats = an.parse_workbook(path, log=logs.append)
+    stats = an.is_stats_workbook(path)
+    dias, cats = (an.parse_stats_workbook if stats else an.parse_workbook)(path, log=logs.append)
     if not dias: raise ValueError('다이아를 한 건도 찾지 못했습니다. 시트 형식(블록형/목록형)과 제목 행(다이아번호·구분·출발시각·도착시각)을 확인하세요.')
     S.update(all=dias, cats=cats, ex=set(), src=name); _changed()
-    return _j({'log': ' / '.join(logs), **info()})
+    return _j({'log': ' / '.join(logs), 'stats': stats, **info()})
 
 
 def load_pdfs(paths_json, strict=True, mode='auto'):
@@ -122,7 +124,7 @@ def detail(k):
     return _j({'office': d['office'], 'id': d['id'], 'crew': d['crew'], 'days': an.days_text(d.get('days')),
                'rows': [{'no': x['no'], 'cat': x['cat'], 'train': '' if x['train'] is None else str(x['train']), 'from': x['from'] or '', 'to': x['to'] or '',
                          's': an.fmt(x['s']), 'e': an.fmt(x['e']), 'dur': an.fmt(x['dur'])} for x in d['rows']],
-               'pdf': d.get('src') == 'PDF', 'mins': {c: v for c, v in d['mins'].items() if v}})
+               'pdf': d.get('src') == 'PDF', 'stats': d.get('src') == '통계', 'mins': {c: v for c, v in d['mins'].items() if v}})
 
 
 def summary():
